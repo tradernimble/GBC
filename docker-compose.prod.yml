@@ -1,0 +1,98 @@
+# Production stack. Run with:
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Deliberately a standalone file rather than an override of docker-compose.yml:
+# Compose appends volume lists when merging, so an override cannot remove the
+# dev bind mounts. Keeping them separate means the dev file's source mounts and
+# watch mode can never reach a server by accident.
+#
+# Nothing here is published to the internet. Every port binds to 127.0.0.1 and
+# is reached through the host's reverse proxy — see deploy/nginx/lar.conf.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?set DB_NAME}
+      POSTGRES_USER: ${DB_USER:?set DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: lar-server
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET — at least 32 characters}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      # Number of proxies in front of this process, so req.ip is the real
+      # client and not nginx. Leave unset if nothing proxies to it.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH:-12}
+      PASSWORD_REQUIRE_UPPERCASE: ${PASSWORD_REQUIRE_UPPERCASE:-true}
+      PASSWORD_REQUIRE_LOWERCASE: ${PASSWORD_REQUIRE_LOWERCASE:-true}
+      PASSWORD_REQUIRE_DIGIT: ${PASSWORD_REQUIRE_DIGIT:-true}
+      PASSWORD_REQUIRE_SYMBOL: ${PASSWORD_REQUIRE_SYMBOL:-true}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_MAX_ATTEMPTS_PER_IP: ${LOGIN_MAX_ATTEMPTS_PER_IP:-50}
+      LOGIN_WINDOW_MINUTES: ${LOGIN_WINDOW_MINUTES:-15}
+      # Seeding creates roles, reference lists and the first admin. Leave it on
+      # for the first boot, then set SEED_ON_START=false so a restart cannot
+      # reintroduce reference values a bank has deliberately removed.
+      SEED_ON_START: ${SEED_ON_START:-false}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-4000}:4000"
+    volumes:
+      # Attachments only. No source is mounted: the image is the artefact.
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # No --watch: a production process should not restart on file changes.
+    command: ["node", "src/index.js"]
+    logging: *logging
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile.prod
+      args:
+        # Same-origin path. The proxy sends /api to the server container, so
+        # no hostname is compiled into the bundle.
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    container_name: lar-client
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CLIENT_PORT:-3000}:80"
+    depends_on:
+      - server
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:

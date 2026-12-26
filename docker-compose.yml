@@ -8,7 +8,9 @@ services:
       POSTGRES_USER: ${DB_USER:-lar_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-lar_secret}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      # Bound to loopback: the API reaches Postgres over the compose network,
+      # so the database never needs to be reachable from outside the host.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -45,7 +47,9 @@ services:
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
     ports:
-      - "4000:4000"
+      # Host port is configurable so the stack can sit alongside other
+      # applications on a shared server. The container port never changes.
+      - "${SERVER_PORT:-4000}:4000"
     volumes:
       - ./server/src:/app/src
       - ./server/prisma:/app/prisma
@@ -65,7 +69,7 @@ services:
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:4000/api}
     ports:
-      - "3000:3000"
+      - "${CLIENT_PORT:-3000}:3000"
     volumes:
       - ./client/src:/app/src
       - ./client/index.html:/app/index.html

@@ -16,6 +16,21 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const app = express();
 
+// Behind a reverse proxy, every request arrives from the proxy, so req.ip
+// would be 127.0.0.1 for everyone — the login throttle's per-IP counter would
+// then be one shared bucket that any single attacker could exhaust, locking
+// out the whole bank. Trusting the proxy makes req.ip the real client address
+// from X-Forwarded-For.
+//
+// Only enable this when a proxy really is in front: with no proxy, a client
+// can forge X-Forwarded-For and dodge the throttle entirely. The value is the
+// number of proxies between the internet and this process (1 for a single
+// nginx), or a specific address/subnet.
+if (process.env.TRUST_PROXY) {
+  const value = Number(process.env.TRUST_PROXY);
+  app.set('trust proxy', Number.isNaN(value) ? process.env.TRUST_PROXY : value);
+}
+
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
