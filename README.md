@@ -89,6 +89,31 @@ The login throttle is **in-process memory**: it resets on restart and is not
 shared between instances. Running more than one API container means moving it
 to Redis or the load balancer.
 
+## Demo data
+
+`prisma/seed.js` installs only what a real bank needs on a blank install: roles,
+reference lists, branding and one admin. For a walkthrough with something in it,
+there is a separate script:
+
+```bash
+docker compose exec server node prisma/seed-demo.js           # create
+docker compose exec server node prisma/seed-demo.js --reset   # replace what it made before
+```
+
+It adds seven fictional users — one per role, so the approval buttons can be
+seen from each side — and five requests, one at each point in the workflow
+(Draft, Submitted, Pending SCO, Pending Final, Approved), with borrowers,
+guarantors, loans, collateral, credit exceptions, signatures, AMP reporting
+schedules and covenants, a full RES, and one interim approval form.
+
+It prints a generated password for the demo accounts and does not store it
+anywhere; set `DEMO_PASSWORD` to choose your own. Re-running without `--reset`
+does nothing, so it cannot duplicate itself.
+
+Everything it writes is owned by the demo accounts, and `--reset` only deletes
+requests those accounts created — the admin's own records are never touched.
+**Do not run it against a live bank's database.**
+
 ## Configuring the product for a bank
 
 Everything below is changed through the UI or the API — no code edits, no rebuild.
