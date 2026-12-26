@@ -1,0 +1,682 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Backs the LAR reference number. Incremented atomically so two people
+/// creating a request at the same moment cannot land on the same number.
+model RefCounter {
+  name      String   @id
+  value     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ref_counters")
+}
+
+/// White-label settings: one row per configurable key.
+model TenantConfig {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique
+  value       String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("tenant_config")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  permissions Json     @default("[]")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  firstName    String    @map("first_name")
+  lastName     String    @map("last_name")
+  /// Login credential. Stored lower-case; compared case-insensitively.
+  username     String    @unique
+  /// Contact only — not used to sign in, so it is optional.
+  email        String?   @unique
+  phone        String?
+  passwordHash String    @map("password_hash")
+  roleId       Int?      @map("role_id")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLogin    DateTime? @map("last_login")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  role Role? @relation(fields: [roleId], references: [id])
+
+  larsCreated       LarRequest[]        @relation("LarCreatedBy")
+  larsUpdated       LarRequest[]        @relation("LarUpdatedBy")
+  larsManaged       LarRequest[]        @relation("LarRelationshipManager")
+  larsPrepared      LarRequest[]        @relation("LarPreparedBy")
+  signatures        ApprovalSignature[]
+  approvalLogs      ApprovalLog[]
+  notifications     Notification[]
+  attachments       Attachment[]
+  iafsCreated       IafRecord[]
+
+  @@map("users")
+}
+
+/// Centrally managed reference values behind every dropdown in the app.
+model DropdownList {
+  id             Int      @id @default(autoincrement())
+  listName       String   @map("list_name")
+  value          String
+  displayOrder   Int      @default(0) @map("display_order")
+  isActive       Boolean  @default(true) @map("is_active")
+  parentListName String?  @map("parent_list_name")
+  parentValue    String?  @map("parent_value")
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([listName, value])
+  @@index([listName])
+  @@index([parentListName, parentValue])
+  @@map("dropdown_lists")
+}
+
+/// Parent request record. All module data hangs off this via larId.
+model LarRequest {
+  id                          String    @id @default(uuid()) @db.Uuid
+  refNo                       String    @unique @map("ref_no")
+  relationshipStatus          String?   @map("relationship_status")
+  originatingBank             String?   @map("originating_bank")
+  relationshipManagerId       String?   @map("relationship_manager_id") @db.Uuid
+  lobBranch                   String?   @map("lob_branch")
+  preparedBy                  String?   @map("prepared_by")
+  preparedById                String?   @map("prepared_by_id") @db.Uuid
+  sponsor                     String?
+  businessTypeOccupation      String?   @map("business_type_occupation")
+  tceRelationshipName         String?   @map("tce_relationship_name")
+  tceRelationshipCode         String?   @map("tce_relationship_code")
+  totalCreditExposureCurrent  Decimal   @default(0) @map("total_credit_exposure_current") @db.Decimal(18, 2)
+  totalCreditExposureProposed Decimal   @default(0) @map("total_credit_exposure_proposed") @db.Decimal(18, 2)
+  achExposureCurrent          Decimal   @default(0) @map("ach_exposure_current") @db.Decimal(18, 2)
+  achExposureProposed         Decimal   @default(0) @map("ach_exposure_proposed") @db.Decimal(18, 2)
+  approvedAchRelationshipName String?   @map("approved_ach_relationship_name")
+  servesAsAnnualReview        Boolean   @default(false) @map("serves_as_annual_review")
+  parentCisNumber             String?   @map("parent_cis_number")
+  parentName                  String?   @map("parent_name")
+  masterGuidanceLine          String?   @map("master_guidance_line")
+  currentRiskRating           String?   @map("current_risk_rating")
+  proposedRiskRating          String?   @map("proposed_risk_rating")
+  additionalComments          String?   @map("additional_comments")
+  environmentalConcerns       String?   @map("environmental_concerns")
+  conditionsToClose           String?   @map("conditions_to_close")
+  status                      String    @default("Draft")
+  submittedAt                 DateTime? @map("submitted_at")
+  approvedAt                  DateTime? @map("approved_at")
+  isActive                    Boolean   @default(true) @map("is_active")
+  createdAt                   DateTime  @default(now()) @map("created_at")
+  updatedAt                   DateTime  @updatedAt @map("updated_at")
+  createdById                 String?   @map("created_by") @db.Uuid
+  updatedById                 String?   @map("updated_by") @db.Uuid
+
+  relationshipManager User? @relation("LarRelationshipManager", fields: [relationshipManagerId], references: [id])
+  preparedByUser      User? @relation("LarPreparedBy", fields: [preparedById], references: [id])
+  createdBy           User? @relation("LarCreatedBy", fields: [createdById], references: [id])
+  updatedBy           User? @relation("LarUpdatedBy", fields: [updatedById], references: [id])
+
+  borrowers     Borrower[]
+  guarantors    Guarantor[]
+  loans         Loan[]
+  collateral    Collateral[]
+  exceptions    CreditException[]
+  signatures    ApprovalSignature[]
+  amp           AmpRecord?
+  res           ResRecord?
+  iafs          IafRecord[]
+  lcwRecords    LcwRecord[]
+  attachments   Attachment[]
+  approvalLogs  ApprovalLog[]
+  notifications Notification[]
+
+  @@index([status])
+  @@index([refNo])
+  @@map("lar_requests")
+}
+
+model Borrower {
+  id                   String   @id @default(uuid()) @db.Uuid
+  larId                String   @map("lar_id") @db.Uuid
+  borrowerName         String   @map("borrower_name")
+  annualRevenuePrior   Decimal? @map("annual_revenue_prior") @db.Decimal(18, 2)
+  annualRevenue2yrPrior Decimal? @map("annual_revenue_2yr_prior") @db.Decimal(18, 2)
+  typeOfEntity         String?  @map("type_of_entity")
+  ofacAlert            String?  @map("ofac_alert")
+  consolidatedFs       String?  @map("consolidated_fs")
+  loanNumber           String?  @map("loan_number")
+  displayOrder         Int      @default(0) @map("display_order")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  lar LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+
+  @@index([larId])
+  @@map("borrowers")
+}
+
+model Guarantor {
+  id            String   @id @default(uuid()) @db.Uuid
+  larId         String   @map("lar_id") @db.Uuid
+  guarantorName String   @map("guarantor_name")
+  guaranteeType String?  @map("guarantee_type")
+  ofacAlert     String?  @map("ofac_alert")
+  displayOrder  Int      @default(0) @map("display_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  lar LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+
+  @@index([larId])
+  @@map("guarantors")
+}
+
+/// Repeatable loan summary. One LAR may carry several loans.
+model Loan {
+  id                         String   @id @default(uuid()) @db.Uuid
+  larId                      String   @map("lar_id") @db.Uuid
+  loanNumber                 String?  @map("loan_number")
+  loanRequest                String?  @map("loan_request")
+  loanType                   String?  @map("loan_type")
+  loanDescription            String?  @map("loan_description")
+  totalLoanAmount            Decimal  @default(0) @map("total_loan_amount") @db.Decimal(18, 2)
+  currentRiskRating          String?  @map("current_risk_rating")
+  proposedRiskRating         String?  @map("proposed_risk_rating")
+  lessParticipation          Decimal  @default(0) @map("less_participation") @db.Decimal(18, 2)
+  netLoanAmount              Decimal  @default(0) @map("net_gbc_loan_amount") @db.Decimal(18, 2)
+  sncSyndicationParticipation String? @map("snc_syndication_participation")
+  participantBanks           String?  @map("participant_banks")
+  loanPurpose                String?  @map("loan_purpose")
+  repaymentTerms             String?  @map("repayment_terms")
+  termMaturity               String?  @map("term_maturity")
+  sourceRepaymentPrimary     String?  @map("source_repayment_primary")
+  sourceRepaymentSecondary   String?  @map("source_repayment_secondary")
+  interestReserve            String?  @map("interest_reserve")
+  initialInterestReserveAmt  Decimal  @default(0) @map("initial_interest_reserve_amt") @db.Decimal(18, 2)
+  interestRate               Decimal? @map("interest_rate") @db.Decimal(8, 4)
+  interestRateIndex          String?  @map("interest_rate_index")
+  availableFloating          String?  @map("available_floating")
+  fixedOrFloating            String?  @map("fixed_or_floating")
+  loanFees                   Decimal  @default(0) @map("loan_fees") @db.Decimal(18, 2)
+  spread                     String?
+  employeeOrRegO             String?  @map("employee_or_reg_o")
+  bankVendor                 String?  @map("bank_vendor")
+  appraiser                  String?
+  leveragedLoan              String?  @map("leveraged_loan")
+  esopLoan                   String?  @map("esop_loan")
+  befdBorrower               String?  @map("befd_borrower")
+  purposeCode                String?  @map("purpose_code")
+  productType                String?  @map("product_type")
+  callReportType             String?  @map("call_report_type")
+  concentrationCode          String?  @map("concentration_code")
+  naics                      String?
+  hvcre                      String?
+  envQuestion                String?  @map("env_question")
+  keyFinancialMetric         String?  @map("key_financial_metric")
+  keyFinancialMetricValue    Decimal? @map("key_financial_metric_value") @db.Decimal(18, 4)
+  noiSourceDate              String?  @map("noi_source_date")
+  firstLienSfr               String?  @map("first_lien_sfr")
+  capRate                    String?  @map("cap_rate")
+  combinedLtv                Decimal? @map("combined_ltv") @db.Decimal(10, 4)
+  combinedLtc                Decimal? @map("combined_ltc") @db.Decimal(10, 4)
+  displayOrder               Int      @default(0) @map("display_order")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  lar        LarRequest        @relation(fields: [larId], references: [id], onDelete: Cascade)
+  collateral Collateral[]
+  exceptions CreditException[]
+  lcwRecords LcwRecord[]
+
+  @@index([larId])
+  @@map("loans")
+}
+
+model Collateral {
+  id                      String    @id @default(uuid()) @db.Uuid
+  loanId                  String    @map("loan_id") @db.Uuid
+  larId                   String    @map("lar_id") @db.Uuid
+  collateralTypePrimary   String?   @map("collateral_type_primary")
+  collateralTypeSecondary String?   @map("collateral_type_secondary")
+  collateralDescription   String?   @map("collateral_description")
+  value                   Decimal   @default(0) @db.Decimal(18, 2)
+  valuationType           String?   @map("valuation_type")
+  cost                    Decimal   @default(0) @db.Decimal(18, 2)
+  proposedAdvanceRate     Decimal?  @map("proposed_advance_rate") @db.Decimal(8, 4)
+  priorLiens              Decimal   @default(0) @map("prior_liens") @db.Decimal(18, 2)
+  netMarginValue          Decimal   @default(0) @map("net_margin_value") @db.Decimal(18, 2)
+  netMarginCost           Decimal   @default(0) @map("net_margin_cost") @db.Decimal(18, 2)
+  valuationDate           DateTime? @map("valuation_date") @db.Date
+  appraiser               String?
+  displayOrder            Int       @default(0) @map("display_order")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
+
+  loan Loan       @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  lar  LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+
+  @@index([loanId])
+  @@map("collateral")
+}
+
+model CreditException {
+  id                 String   @id @default(uuid()) @db.Uuid
+  loanId             String?  @map("loan_id") @db.Uuid
+  larId              String   @map("lar_id") @db.Uuid
+  exceptionName      String?  @map("exception_name")
+  action             String?
+  loanNumber         String?  @map("loan_number")
+  compensatingFactor String?  @map("compensating_factor")
+  displayOrder       Int      @default(0) @map("display_order")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  loan Loan?      @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  lar  LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+
+  @@index([larId])
+  @@map("credit_exceptions")
+}
+
+model ApprovalSignature {
+  id            String    @id @default(uuid()) @db.Uuid
+  larId         String    @map("lar_id") @db.Uuid
+  roleTitle     String    @map("role_title")
+  typedName     String?   @map("typed_name")
+  userId        String?   @map("user_id") @db.Uuid
+  signatureDate DateTime? @map("signature_date") @db.Date
+  status        String    @default("Pending")
+  comments      String?
+  displayOrder  Int       @default(0) @map("display_order")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  lar  LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+  user User?      @relation(fields: [userId], references: [id])
+
+  @@index([larId])
+  @@map("approval_signatures")
+}
+
+/// AMP — Section 2. One per LAR.
+model AmpRecord {
+  id                  String    @id @default(uuid()) @db.Uuid
+  larId               String    @unique @map("lar_id") @db.Uuid
+  lastAnnualReview    DateTime? @map("last_annual_review") @db.Date
+  nextAnnualReview    DateTime? @map("next_annual_review") @db.Date
+  achApprovalDate     DateTime? @map("ach_approval_date") @db.Date
+  achMaturityDate     DateTime? @map("ach_maturity_date") @db.Date
+  facility1           String?   @map("facility_1")
+  facility2           String?   @map("facility_2")
+  facility3           String?   @map("facility_3")
+  facility4           String?   @map("facility_4")
+  facility1Secondary  String?   @map("facility_1_secondary")
+  facility2Secondary  String?   @map("facility_2_secondary")
+  facility3Secondary  String?   @map("facility_3_secondary")
+  facility4Secondary  String?   @map("facility_4_secondary")
+  guarantors          String?
+  closingRequirements String?   @map("closing_requirements")
+  entityType          String?   @map("entity_type")
+  entityTypeSecondary String?   @map("entity_type_secondary")
+  fiscalYearEnd       String?   @map("fiscal_year_end")
+  ampComment          String?   @map("amp_comment")
+  ampRm               String?   @map("amp_rm")
+  ampDate             DateTime? @map("amp_date") @db.Date
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  lar                 LarRequest             @relation(fields: [larId], references: [id], onDelete: Cascade)
+  financialReporting  AmpFinancialReporting[]
+  covenants           AmpCovenant[]
+
+  @@map("amp_records")
+}
+
+model AmpFinancialReporting {
+  id                String    @id @default(uuid()) @db.Uuid
+  ampId             String    @map("amp_id") @db.Uuid
+  financial         String?
+  forField          String?   @map("for_field")
+  quality           String?
+  frequency         String?
+  days              String?
+  periodEnd         String?   @map("period_end")
+  lastInFile        DateTime? @map("last_in_file") @db.Date
+  nextOweDate       DateTime? @map("next_owe_date") @db.Date
+  nextDueDate       DateTime? @map("next_due_date") @db.Date
+  additionalComment String?   @map("additional_comment")
+  displayOrder      Int       @default(0) @map("display_order")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  amp AmpRecord @relation(fields: [ampId], references: [id], onDelete: Cascade)
+
+  @@index([ampId])
+  @@map("amp_financial_reporting")
+}
+
+model AmpCovenant {
+  id           String   @id @default(uuid()) @db.Uuid
+  ampId        String   @map("amp_id") @db.Uuid
+  type         String?
+  ratio        String?
+  defined      String?
+  whenMeasured String?  @map("when_measured")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  amp AmpRecord @relation(fields: [ampId], references: [id], onDelete: Cascade)
+
+  @@index([ampId])
+  @@map("amp_covenants")
+}
+
+/// RES — Section 3. One per LAR.
+model ResRecord {
+  id                        String   @id @default(uuid()) @db.Uuid
+  larId                     String   @unique @map("lar_id") @db.Uuid
+  totalExposureCommit       Decimal  @default(0) @map("total_exposure_gbc_commit") @db.Decimal(18, 2)
+  totalExposurePrincipal    Decimal  @default(0) @map("total_exposure_gbc_principal") @db.Decimal(18, 2)
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+
+  lar               LarRequest           @relation(fields: [larId], references: [id], onDelete: Cascade)
+  loanExposure      ResLoanExposure[]
+  borrowerExposure  ResBorrowerExposure[]
+  depositAccounts   ResDepositAccount[]
+
+  @@map("res_records")
+}
+
+model ResLoanExposure {
+  id                 String    @id @default(uuid()) @db.Uuid
+  resId              String    @map("res_id") @db.Uuid
+  borrowerNumber     String?   @map("borrower_number")
+  relationship       String?
+  tceCode            String?   @map("tce_code")
+  borrowerName       String?   @map("borrower_name")
+  loanNumber         String?   @map("loan_number")
+  officer            String?
+  originDate         DateTime? @map("origin_date") @db.Date
+  maturityDate       DateTime? @map("maturity_date") @db.Date
+  product            String?
+  proposedRiskRating String?   @map("proposed_risk_rating")
+  interestRate       Decimal?  @map("interest_rate") @db.Decimal(8, 4)
+  loanAmount         Decimal   @default(0) @map("gbc_loan_amount") @db.Decimal(18, 2)
+  commit             Decimal   @default(0) @map("gbc_commit") @db.Decimal(18, 2)
+  principal          Decimal   @default(0) @map("gbc_principal") @db.Decimal(18, 2)
+  available          Decimal   @default(0) @map("gbc_available") @db.Decimal(18, 2)
+  setTceCode         String?   @map("set_tce_code")
+  setTceRelation     String?   @map("set_tce_relation")
+  displayOrder       Int       @default(0) @map("display_order")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  res ResRecord @relation(fields: [resId], references: [id], onDelete: Cascade)
+
+  @@index([resId])
+  @@map("res_loan_exposure")
+}
+
+model ResBorrowerExposure {
+  id             String   @id @default(uuid()) @db.Uuid
+  resId          String   @map("res_id") @db.Uuid
+  borrowerNumber String?  @map("borrower_number")
+  borrowerName   String?  @map("borrower_name")
+  exposure       Decimal  @default(0) @db.Decimal(18, 2)
+  displayOrder   Int      @default(0) @map("display_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  res ResRecord @relation(fields: [resId], references: [id], onDelete: Cascade)
+
+  @@index([resId])
+  @@map("res_borrower_exposure")
+}
+
+model ResDepositAccount {
+  id              String   @id @default(uuid()) @db.Uuid
+  resId           String   @map("res_id") @db.Uuid
+  /// interest_bearing | non_interest_bearing
+  accountType     String   @map("account_type")
+  borrowerNumber  String?  @map("borrower_number")
+  accountNumber   String?  @map("account_number")
+  accountCategory String?  @map("account_category")
+  avgBalance      Decimal  @default(0) @map("avg_balance") @db.Decimal(18, 2)
+  displayOrder    Int      @default(0) @map("display_order")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  res ResRecord @relation(fields: [resId], references: [id], onDelete: Cascade)
+
+  @@index([resId])
+  @@map("res_deposit_accounts")
+}
+
+/// IAF — documents changes to an already approved LAR.
+model IafRecord {
+  id                     String    @id @default(uuid()) @db.Uuid
+  larId                  String    @map("lar_id") @db.Uuid
+  sponsor                String?
+  address                String?
+  lobBranch              String?   @map("lob_branch")
+  iafDate                DateTime? @map("iaf_date") @db.Date
+  currentRiskRating      String?   @map("current_risk_rating")
+  proposedRiskRating     String?   @map("proposed_risk_rating")
+  rm                     String?
+  originalLarDate        DateTime? @map("original_lar_date") @db.Date
+  originalLarApprovalDate DateTime? @map("original_lar_approval_date") @db.Date
+  befdBorrower           String?   @map("befd_borrower")
+  justification          String?
+  approvalRm             String?   @map("approval_rm")
+  approver               String?
+  approverDate           DateTime? @map("approver_date") @db.Date
+  status                 String    @default("Draft")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+  createdById            String?   @map("created_by") @db.Uuid
+
+  lar          LarRequest       @relation(fields: [larId], references: [id], onDelete: Cascade)
+  createdBy    User?            @relation(fields: [createdById], references: [id])
+  summaryItems IafSummaryItem[]
+  approvalLogs ApprovalLog[]
+
+  @@index([larId])
+  @@map("iaf_records")
+}
+
+model IafSummaryItem {
+  id                   String   @id @default(uuid()) @db.Uuid
+  iafId                String   @map("iaf_id") @db.Uuid
+  termName             String   @map("term_name")
+  asOriginallyApproved String?  @map("as_originally_approved")
+  proposed             String?
+  displayOrder         Int      @default(0) @map("display_order")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  iaf IafRecord @relation(fields: [iafId], references: [id], onDelete: Cascade)
+
+  @@index([iafId])
+  @@map("iaf_summary_items")
+}
+
+/// Loan Code Worksheet — one per loan, feeding Loan Operations.
+model LcwRecord {
+  id                          String    @id @default(uuid()) @db.Uuid
+  larId                       String    @map("lar_id") @db.Uuid
+  loanId                      String?   @map("loan_id") @db.Uuid
+  originatingBank             String?   @map("originating_bank")
+  tceCode                     String?   @map("tce_code")
+  tceRelationshipName         String?   @map("tce_relationship_name")
+  loanNumber                  String?   @map("loan_number")
+  lobBranch                   String?   @map("lob_branch")
+  totalLoanAmount             Decimal?  @map("total_loan_amount") @db.Decimal(18, 2)
+  relationshipManager         String?   @map("relationship_manager")
+  relationshipReview          String?   @map("relationship_review")
+  relationshipReviewDate      DateTime? @map("relationship_review_date") @db.Date
+  proposedRiskRating          String?   @map("proposed_risk_rating")
+  currentRiskRating           String?   @map("current_risk_rating")
+  sncSyndication              String?   @map("snc_syndication")
+  servesAsAnnualReview        String?   @map("serves_as_annual_review")
+  nextAnnualReviewDate        DateTime? @map("next_annual_review_date") @db.Date
+  initialInterestReserveAmount Decimal? @map("initial_interest_reserve_amount") @db.Decimal(18, 2)
+  totalExposurePrincipal      Decimal?  @map("total_exposure_gbc_principal") @db.Decimal(18, 2)
+  totalExposureCommit         Decimal?  @map("total_exposure_gbc_commit") @db.Decimal(18, 2)
+  employeeRegO                String?   @map("employee_reg_o")
+  bankVendor                  String?   @map("bank_vendor")
+  leveragedLoan               String?   @map("leveraged_loan")
+  esopLoan                    String?   @map("esop_loan")
+  befdBorrower                String?   @map("befd_borrower")
+  hvcre                       String?
+  primaryCollateralType       String?   @map("primary_collateral_type")
+  secondaryCollateralType     String?   @map("secondary_collateral_type")
+  purposeCode                 String?   @map("purpose_code")
+  productType                 String?   @map("product_type")
+  callReportCode              String?   @map("call_report_code")
+  concentrationCode           String?   @map("concentration_code")
+  naics                       String?
+  glType                      String?   @map("gl_type")
+  interestReserve             String?   @map("interest_reserve")
+  accountMonitoringPlan       String?   @map("account_monitoring_plan")
+  isSbaLoan                   String?   @map("is_sba_loan")
+  envExemptionApplies         String?   @map("env_exemption_applies")
+  loanSize                    String?   @map("loan_size")
+  borrowerTce                 String?   @map("borrower_tce")
+  newLoanOrRenewal            String?   @map("new_loan_or_renewal")
+  existingLoanNoNewMoney      String?   @map("existing_loan_no_new_money")
+  securedRealEstate           String?   @map("secured_real_estate")
+  envSensitiveNaics           String?   @map("env_sensitive_naics")
+  fuelDispenser               String?   @map("fuel_dispenser")
+  envConcerns                 String?   @map("env_concerns")
+  createdAt                   DateTime  @default(now()) @map("created_at")
+  updatedAt                   DateTime  @updatedAt @map("updated_at")
+
+  lar        LarRequest      @relation(fields: [larId], references: [id], onDelete: Cascade)
+  loan       Loan?           @relation(fields: [loanId], references: [id])
+  borrowers  LcwBorrower[]
+  guarantors LcwGuarantor[]
+  exceptions LcwException[]
+
+  @@index([larId])
+  @@map("lcw_records")
+}
+
+model LcwBorrower {
+  id                    String   @id @default(uuid()) @db.Uuid
+  lcwId                 String   @map("lcw_id") @db.Uuid
+  borrowerName          String?  @map("borrower_name")
+  annualRevenuePastYear Decimal? @map("annual_revenue_past_year") @db.Decimal(18, 2)
+  annualRevenue2ndYear  Decimal? @map("annual_revenue_2nd_year") @db.Decimal(18, 2)
+  displayOrder          Int      @default(0) @map("display_order")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  lcw LcwRecord @relation(fields: [lcwId], references: [id], onDelete: Cascade)
+
+  @@index([lcwId])
+  @@map("lcw_borrowers")
+}
+
+model LcwGuarantor {
+  id            String   @id @default(uuid()) @db.Uuid
+  lcwId         String   @map("lcw_id") @db.Uuid
+  guarantorName String?  @map("guarantor_name")
+  displayOrder  Int      @default(0) @map("display_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  lcw LcwRecord @relation(fields: [lcwId], references: [id], onDelete: Cascade)
+
+  @@index([lcwId])
+  @@map("lcw_guarantors")
+}
+
+model LcwException {
+  id              String   @id @default(uuid()) @db.Uuid
+  lcwId           String   @map("lcw_id") @db.Uuid
+  exceptionName   String?  @map("exception_name")
+  exceptionAction String?  @map("exception_action")
+  displayOrder    Int      @default(0) @map("display_order")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  lcw LcwRecord @relation(fields: [lcwId], references: [id], onDelete: Cascade)
+
+  @@index([lcwId])
+  @@map("lcw_exceptions")
+}
+
+model Attachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  larId        String   @map("lar_id") @db.Uuid
+  fileName     String   @map("file_name")
+  filePath     String   @map("file_path")
+  fileType     String?  @map("file_type")
+  fileSize     BigInt?  @map("file_size")
+  uploadedById String?  @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  lar        LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+  uploadedBy User?      @relation(fields: [uploadedById], references: [id])
+
+  @@index([larId])
+  @@map("attachments")
+}
+
+model ApprovalLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  larId        String   @map("lar_id") @db.Uuid
+  iafId        String?  @map("iaf_id") @db.Uuid
+  action       String
+  fromStatus   String?  @map("from_status")
+  toStatus     String?  @map("to_status")
+  approverId   String?  @map("approver_id") @db.Uuid
+  approverRole String?  @map("approver_role")
+  comments     String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  lar      LarRequest @relation(fields: [larId], references: [id], onDelete: Cascade)
+  iaf      IafRecord? @relation(fields: [iafId], references: [id], onDelete: Cascade)
+  approver User?      @relation(fields: [approverId], references: [id])
+
+  @@index([larId])
+  @@map("approval_log")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  larId     String?  @map("lar_id") @db.Uuid
+  title     String
+  message   String?
+  isRead    Boolean  @default(false) @map("is_read")
+  type      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User        @relation(fields: [userId], references: [id])
+  lar  LarRequest? @relation(fields: [larId], references: [id])
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
