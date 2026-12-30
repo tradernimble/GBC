@@ -70,9 +70,9 @@ export default function IafPage() {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, [key]: value } : it)));
 
   // Selecting a loan fills the "As Originally Approved" column from that loan's Section 1 values.
-  const onSelectLoan = (loanNumber) => {
-    setSelectedLoan(loanNumber);
-    const loan = source?.loans.find(l => l.loan_number === loanNumber);
+  const onSelectLoan = (loanId) => {
+    setSelectedLoan(loanId);
+    const loan = source?.loans.find(l => l.id === loanId);
     if (!loan) return;
 
     setItems((prev) => prev.map((item) => {
@@ -161,7 +161,12 @@ export default function IafPage() {
         <div style={{ marginBottom: 12, maxWidth: 320 }}>
           <SelectField
             label="Load originally approved values from loan"
-            options={(source?.loans || []).map(l => l.loan_number).filter(Boolean)}
+            options={(source?.loans || []).map((l, i) => ({
+              value: l.id,
+              label: l.loan_number || `Loan ${i + 1} (no loan number)`,
+            }))}
+            hint={source?.loans.length ? undefined
+              : 'No loans saved on this request. Add one in LAR Section 1 and press Save.'}
             value={selectedLoan}
             onChange={onSelectLoan}
             placeholder="Select a loan…"
