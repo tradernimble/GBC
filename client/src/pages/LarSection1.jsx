@@ -294,11 +294,13 @@ export default function LarSection1() {
       <AttachmentPanel larId={id} disabled={readOnly} />
 
       <div className="btn-bar">
-        {!isNew && (
-          <button type="button" className="btn btn--secondary" onClick={() => setExporting(true)}>
-            Download PDF
-          </button>
-        )}
+        {/* Shown from the start, disabled until there is a record to act on,
+            so the button bar does not change shape on the first save. */}
+        <button type="button" className="btn btn--secondary" disabled={isNew}
+          title={isNew ? 'Save the request first' : undefined}
+          onClick={() => setExporting(true)}>
+          Download PDF
+        </button>
         <button type="button" className="btn btn--ghost" onClick={() => navigate('/dashboard')}>Dashboard</button>
         {!readOnly && (
           <button type="button" className="btn" onClick={save} disabled={saving}>
@@ -310,9 +312,9 @@ export default function LarSection1() {
             Submit
           </button>
         )}
-        {!isNew && (
-          <button type="button" className="btn" onClick={() => navigate(`/lar/${id}/amp`)}>Next</button>
-        )}
+        <button type="button" className="btn" disabled={isNew}
+          title={isNew ? 'Save the request first' : undefined}
+          onClick={() => navigate(`/lar/${id}/amp`)}>Next</button>
       </div>
 
       {confirmSubmit && (
