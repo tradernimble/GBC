@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
 import { larApi } from '../services/api';
 import { Spinner, StatusPill, Alert } from '../components/common/Misc';
@@ -8,7 +8,6 @@ import { useConfig } from '../context/ConfigContext';
 const PAGE_SIZE = 10;
 
 export default function Dashboard() {
-  const navigate = useNavigate();
   const { config } = useConfig();
 
   const [rows, setRows] = useState([]);
@@ -37,14 +36,10 @@ export default function Dashboard() {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const createNew = async () => {
-    try {
-      const { data } = await larApi.create({ status: 'Draft' });
-      navigate(`/lar/${data.id}`);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Unable to create request');
-    }
-  };
+  // A request is started from "Loan Request" in the sidebar, which opens the
+  // form. The dashboard no longer offers it: a reference number is only issued
+  // once Relationship Status and Originating Bank have been filled in, so there
+  // is nothing for a button here to create.
 
   return (
     <Layout showDescription>
@@ -72,7 +67,6 @@ export default function Dashboard() {
             <option value="Returned">Returned</option>
           </select>
         </div>
-        <button type="button" className="btn" onClick={createNew}>Add New</button>
       </div>
 
       {loading ? <Spinner /> : (
@@ -121,7 +115,6 @@ export default function Dashboard() {
               <button className="btn btn--sm" onClick={() => setPage(p => p + 1)} disabled={page >= totalPages}>&gt;&gt;</button>
               <button className="btn btn--sm" onClick={() => setPage(totalPages)} disabled={page >= totalPages}>&gt;&gt;|</button>
             </div>
-            <button type="button" className="btn" onClick={createNew}>Add New</button>
           </div>
         </>
       )}
