@@ -33,19 +33,27 @@ const CREATE_FIELDS = [
   'environmental_concerns', 'conditions_to_close',
 ];
 
+// The repeating tables below Loan Details. A borrower, guarantor or loan is
+// just as much "something entered" as a field at the top of the form, so the
+// client sends the rows it is about to save and any surviving row counts.
+const CHILD_LISTS = ['borrowers', 'guarantors', 'loans'];
+
 /**
- * True when at least one field carries a value the user could have typed.
- * An empty string, null and a false checkbox are all "not filled": those are
- * what an untouched form sends.
+ * True when the form carries anything the user could have typed, anywhere on
+ * the page. An empty string, null and an unticked checkbox are all "not
+ * filled": those are what an untouched form sends.
  */
 function hasAnyValue(d = {}) {
-  return CREATE_FIELDS.some((key) => {
+  const fieldFilled = CREATE_FIELDS.some((key) => {
     const v = d[key];
     if (v === undefined || v === null) return false;
     if (typeof v === 'string') return v.trim() !== '';
     if (typeof v === 'boolean') return v;
     return true;
   });
+  if (fieldFilled) return true;
+
+  return CHILD_LISTS.some((key) => Array.isArray(d[key]) && d[key].length > 0);
 }
 
 router.get('/', authenticate, async (req, res) => {

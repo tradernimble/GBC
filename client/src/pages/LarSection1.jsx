@@ -140,7 +140,17 @@ export default function LarSection1() {
     setSaving(true);
     let createdId = null;
     try {
-      if (isNew) createdId = (await larApi.create(lar)).data.id;
+      // The rows go with the create so the server can see that a borrower,
+      // guarantor or loan on its own is enough to earn a reference number.
+      // They are written by persist() below; create only counts them.
+      if (isNew) {
+        createdId = (await larApi.create({
+          ...lar,
+          borrowers: borrowers.filter(b => b.borrower_name),
+          guarantors: guarantors.filter(g => g.guarantor_name),
+          loans: loans.filter(hasContent),
+        })).data.id;
+      }
       const larId = createdId || id;
       await persist(larId);
       if (!createdId) {
