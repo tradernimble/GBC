@@ -1,8 +1,9 @@
-import Section from '../common/Section';
 import RepeatableTable from '../common/RepeatableTable';
-import { RowField, SelectField } from '../common/Field';
+import CurrencyInput from '../common/CurrencyInput';
+import Section from '../common/Section';
+import { RowField } from '../common/Field';
 import { useDropdowns } from '../../context/DropdownContext';
-import { formatCurrency, sum } from '../../utils/format';
+import { formatCurrency, sum, withCurrent } from '../../utils/format';
 
 const COLLATERAL_COLUMNS = [
   { key: 'collateral_description', label: 'Collateral Description', type: 'text' },
@@ -24,6 +25,8 @@ const EXCEPTION_COLUMNS = [
   { key: 'compensating_factor', label: 'Compensating Factor', type: 'text', placeholder: 'Exception compensating' },
 ];
 
+const YES_NO = ['Yes', 'No'];
+
 // Net margined value/cost follow the advance rate less prior liens.
 function withDerivedCollateral(rows) {
   return rows.map((row) => {
@@ -39,23 +42,27 @@ function withDerivedCollateral(rows) {
   });
 }
 
-export default function LoanSummary({ loan, index, onChange, onRemove, canRemove, disabled, currency }) {
+export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, canRemove, disabled, currency }) {
   const { options } = useDropdowns();
 
   const set = (key, value) => {
     const next = { ...loan, [key]: value };
     if (key === 'total_loan_amount' || key === 'less_participation') {
-      const total = parseFloat(key === 'total_loan_amount' ? value : loan.total_loan_amount) || 0;
-      const part = parseFloat(key === 'less_participation' ? value : loan.less_participation) || 0;
+      const total = parseFloat(next.total_loan_amount) || 0;
+      const part = parseFloat(next.less_participation) || 0;
       next.net_gbc_loan_amount = Math.round((total - part) * 100) / 100;
     }
     onChange(next);
   };
 
   const collateral = withDerivedCollateral(loan.collateral || []);
-
   const setCollateral = (rows) => onChange({ ...loan, collateral: withDerivedCollateral(rows) });
-  const setExceptions = (rows) => onChange({ ...loan, exceptions: rows });
+
+  // Collateral types are chosen once per loan and kept on its first row.
+  const setCollateralType = (key, value) => {
+    const rows = collateral.length ? collateral : [{}];
+    setCollateral(rows.map((r, i) => (i === 0 ? { ...r, [key]: value } : r)));
+  };
 
   const collateralTotals = {
     collateral_description: 'Totals',
@@ -66,286 +73,142 @@ export default function LoanSummary({ loan, index, onChange, onRemove, canRemove
     net_margin_cost: formatCurrency(sum(collateral, 'net_margin_cost'), currency),
   };
 
-  const isCRE = /commercial|cre|real estate/i.test(loan.loan_description || loan.product_type || '');
+  // Plain render helpers, not components, so inputs keep focus while typing.
+  const row = (label, control, full) => (
+    <div className={`row-field${full ? ' row-field--full' : ''}`}>
+      <div className="row-field__label">{label}</div>
+      <div className="row-field__value">{control}</div>
+    </div>
+  );
+
+  const select = (key, choices) => (
+    <select value={loan[key] || ''} onChange={(e) => set(key, e.target.value)} disabled={disabled}>
+      <option value="">Select...</option>
+      {withCurrent(Array.isArray(choices) ? choices : options(choices), loan[key])
+        .map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+
+  const input = (key, props = {}) => (
+    <input value={loan[key] ?? ''} onChange={(e) => set(key, e.target.value)} disabled={disabled} {...props} />
+  );
+
+  const date = (key) => (
+    <input type="date" value={loan[key] ? String(loan[key]).slice(0, 10) : ''}
+      onChange={(e) => set(key, e.target.value)} disabled={disabled} />
+  );
+
+  const money = (key) => <CurrencyInput value={loan[key]} onChange={(v) => set(key, v)} disabled={disabled} />;
+
+  const area = (key, rows = 3) => (
+    <textarea rows={rows} value={loan[key] || ''} onChange={(e) => set(key, e.target.value)} disabled={disabled} />
+  );
+
+  const collateralTypeSelect = (key) => (
+    <select value={collateral[0]?.[key] || ''} onChange={(e) => setCollateralType(key, e.target.value)} disabled={disabled}>
+      <option value="">Select...</option>
+      {withCurrent(options('CollateralType'), collateral[0]?.[key]).map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
 
   return (
     <Section title={`Loan ${index + 1} Summary`}>
-      <div className="form-grid form-grid--2" style={{ gap: 0 }}>
-        <RowField label="Loan Request">
-          <select value={loan.loan_request || ''} onChange={(e) => set('loan_request', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('LoanRequest').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-        <RowField label="Loan Number">
-          <input value={loan.loan_number || ''} onChange={(e) => set('loan_number', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Loan Type">
-          <select value={loan.loan_type || ''} onChange={(e) => set('loan_type', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('LoanType').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-        <RowField label="Total Loan Amount">
-          <input type="number" step="0.01" value={loan.total_loan_amount ?? ''}
-            onChange={(e) => set('total_loan_amount', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Loan Description">
-          <select value={loan.loan_description || ''} onChange={(e) => set('loan_description', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('LoanDescription').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-        <RowField label="Current Risk Rating">
-          <select value={loan.current_risk_rating || ''} onChange={(e) => set('current_risk_rating', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('RiskRating').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-
-        <RowField label="Proposed Risk Rating">
-          <select value={loan.proposed_risk_rating || ''} onChange={(e) => set('proposed_risk_rating', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('RiskRating').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-        <RowField label="Less Participation (-)">
-          <input type="number" step="0.01" value={loan.less_participation ?? ''}
-            onChange={(e) => set('less_participation', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="SNC/Syndication/Participation">
-          <select value={loan.snc_syndication_participation || ''}
-            onChange={(e) => set('snc_syndication_participation', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('SNCParticipation').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-        <RowField label="Net Loan Amount">
-          <input value={loan.net_gbc_loan_amount ?? ''} readOnly disabled
+      <div className="loan-grid">
+        {row('Loan Request', select('loan_request', 'LoanRequest'))}
+        {row('Loan Number', input('loan_number'))}
+        {row('Loan Type', select('loan_type', 'LoanType'))}
+        {row('Total Loan Amount', money('total_loan_amount'))}
+        {row('Loan Description', select('loan_description', 'LoanDescription'), true)}
+        {row('Current Risk Rating', select('current_risk_rating', 'RiskRating'))}
+        {row('Proposed Risk Rating', select('proposed_risk_rating', 'RiskRating'))}
+        {row('Less Participation (-)', money('less_participation'))}
+        {row('SNC/Syndication/Participation', select('snc_syndication_participation', 'SNCParticipation'))}
+        {row('Net Loan Amount', (
+          <input value={formatCurrency(loan.net_gbc_loan_amount, currency)} readOnly disabled
             title="Total Loan Amount less Participation" />
-        </RowField>
-
-        {loan.snc_syndication_participation === 'Yes' && (
-          <RowField label="Participant Bank(s)">
-            <input value={loan.participant_banks || ''} onChange={(e) => set('participant_banks', e.target.value)} disabled={disabled} />
-          </RowField>
-        )}
-
-        <RowField label="Loan Purpose / Summary of Request">
-          <input value={loan.loan_purpose || ''} onChange={(e) => set('loan_purpose', e.target.value)} disabled={disabled} />
-        </RowField>
-        <RowField label="Repayment Terms">
-          <input value={loan.repayment_terms || ''} onChange={(e) => set('repayment_terms', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Term / Maturity">
-          <input value={loan.term_maturity || ''} onChange={(e) => set('term_maturity', e.target.value)} disabled={disabled} />
-        </RowField>
-        <RowField label="Source Of Repayment - Primary">
-          <input value={loan.source_repayment_primary || ''} onChange={(e) => set('source_repayment_primary', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Source Of Repayment - Secondary">
-          <input value={loan.source_repayment_secondary || ''} onChange={(e) => set('source_repayment_secondary', e.target.value)} disabled={disabled} />
-        </RowField>
-        <RowField label="Interest Reserve">
-          <select value={loan.interest_reserve || ''} onChange={(e) => set('interest_reserve', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('InterestReserve').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-
-        {loan.interest_reserve?.startsWith('Yes') && (
-          <RowField label="Initial Interest Reserve Amt.">
-            <input type="number" step="0.01" value={loan.initial_interest_reserve_amt ?? ''}
-              onChange={(e) => set('initial_interest_reserve_amt', e.target.value)} disabled={disabled} />
-          </RowField>
-        )}
-
-        <RowField label="Interest Rate">
-          <input type="number" step="0.0001" value={loan.interest_rate ?? ''}
-            onChange={(e) => set('interest_rate', e.target.value)} disabled={disabled} />
-        </RowField>
-        <RowField label="Index">
-          <input value={loan.interest_rate_index || ''} onChange={(e) => set('interest_rate_index', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Fixed Or Floating">
-          <select value={loan.fixed_or_floating || ''} onChange={(e) => set('fixed_or_floating', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('FixedOrFloating').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-        <RowField label="Loan Fees">
-          <input type="number" step="0.01" value={loan.loan_fees ?? ''}
-            onChange={(e) => set('loan_fees', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Spread">
-          <input value={loan.spread || ''} onChange={(e) => set('spread', e.target.value)} disabled={disabled} placeholder="Enter text" />
-        </RowField>
-        <RowField label="Employee / Reg O">
-          <select value={loan.employee_or_reg_o || ''} onChange={(e) => set('employee_or_reg_o', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option>
-            {options('EmployeeRegO').map(o => <option key={o} value={o}>{o}</option>)}
-          </select>
-        </RowField>
-
-        <RowField label="Bank Vendor">
-          <input value={loan.bank_vendor || ''} onChange={(e) => set('bank_vendor', e.target.value)} disabled={disabled} />
-        </RowField>
-        <RowField label="Appraiser">
-          <input value={loan.appraiser || ''} onChange={(e) => set('appraiser', e.target.value)} disabled={disabled} />
-        </RowField>
-
-        <RowField label="Leveraged Loan">
-          <select value={loan.leveraged_loan || ''} onChange={(e) => set('leveraged_loan', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option>
-          </select>
-        </RowField>
-        <RowField label="ESOP Loan">
-          <select value={loan.esop_loan || ''} onChange={(e) => set('esop_loan', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option>
-          </select>
-        </RowField>
-
-        <RowField label="BEFD Borrower">
-          <select value={loan.befd_borrower || ''} onChange={(e) => set('befd_borrower', e.target.value)} disabled={disabled}>
-            <option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option>
-          </select>
-        </RowField>
-        <RowField label="Purpose Code">
-          <input value={loan.purpose_code || ''} onChange={(e) => set('purpose_code', e.target.value)} disabled={disabled} />
-        </RowField>
+        ))}
+        {row('Participant Bank(s)', input('participant_banks'))}
+        {row('Loan Purpose / Summary of Request', input('loan_purpose'), true)}
+        {row('Repayment Terms', input('repayment_terms'))}
+        {row('Term / Maturity', input('term_maturity'))}
+        {row('Source Of Repayment - Primary', input('source_repayment_primary'))}
+        {row('Secondary', input('source_repayment_secondary'))}
+        {row('Interest Reserve', select('interest_reserve', 'InterestReserve'))}
+        {row('Initial Interest Reserve Amt.', money('initial_interest_reserve_amt'))}
       </div>
 
-      {/* Collateral */}
-      <div style={{ marginTop: 16 }}>
-        <Section title="Collateral Section">
-          <div className="form-grid form-grid--2" style={{ gap: 0, marginBottom: 12 }}>
-            <RowField label="Collateral Type Primary">
-              <select value={loan.collateral_type_primary || collateral[0]?.collateral_type_primary || ''}
-                onChange={(e) => {
-                  const rows = collateral.length ? collateral : [{}];
-                  setCollateral(rows.map((r, i) => i === 0 ? { ...r, collateral_type_primary: e.target.value } : r));
-                }} disabled={disabled}>
-                <option value="">Select...</option>
-                {options('CollateralType').map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </RowField>
-            <RowField label="Collateral Type Secondary">
-              <select value={collateral[0]?.collateral_type_secondary || ''}
-                onChange={(e) => {
-                  const rows = collateral.length ? collateral : [{}];
-                  setCollateral(rows.map((r, i) => i === 0 ? { ...r, collateral_type_secondary: e.target.value } : r));
-                }} disabled={disabled}>
-                <option value="">Select...</option>
-                {options('CollateralType').map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </RowField>
-          </div>
-
-          <RepeatableTable
-            columns={COLLATERAL_COLUMNS}
-            rows={collateral}
-            onChange={setCollateral}
-            minRows={0}
-            disabled={disabled}
-            totals={collateral.length > 0 ? collateralTotals : null}
-            showAddButton={collateral.length === 0}
-            addLabel="Add Collateral"
-          />
-
-          <div className="form-grid form-grid--2" style={{ gap: 0, marginTop: 12 }}>
-            <RowField label="Combined LTV">
-              <input type="number" step="0.01" value={loan.combined_ltv ?? ''}
-                onChange={(e) => set('combined_ltv', e.target.value)} disabled={disabled} />
-            </RowField>
-            <RowField label="Combined LTC">
-              <input type="number" step="0.01" value={loan.combined_ltc ?? ''}
-                onChange={(e) => set('combined_ltc', e.target.value)} disabled={disabled} />
-            </RowField>
-
-            <RowField label="Key Financial Metrics">
-              <select value={loan.key_financial_metric || ''} onChange={(e) => set('key_financial_metric', e.target.value)} disabled={disabled}>
-                <option value="">Select...</option>
-                {options('KeyFinancialMetric').map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </RowField>
-            <RowField label="Metric Value">
-              <input type="number" step="0.01" value={loan.key_financial_metric_value ?? ''}
-                onChange={(e) => set('key_financial_metric_value', e.target.value)} disabled={disabled} />
-            </RowField>
-
-            {isCRE && (
-              <>
-                <RowField label="NOI Source/Date (non-OORE only)">
-                  <select value={loan.noi_source_date || ''} onChange={(e) => set('noi_source_date', e.target.value)} disabled={disabled}>
-                    <option value="">Select...</option>
-                    {options('NOISource').map(o => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                </RowField>
-                <RowField label="Cap Rate (Non-OORE)">
-                  <input value={loan.cap_rate || ''} onChange={(e) => set('cap_rate', e.target.value)} disabled={disabled} />
-                </RowField>
-              </>
-            )}
-
-            <RowField label="1st Lien 1-4 SFR (Y/N)">
-              <select value={loan.first_lien_sfr || ''} onChange={(e) => set('first_lien_sfr', e.target.value)} disabled={disabled}>
-                <option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option>
-              </select>
-            </RowField>
-          </div>
-        </Section>
+      <div className="loan-grid loan-grid--3">
+        {row('Interest Rate (%)', input('interest_rate', { type: 'number', step: '0.0001' }))}
+        {row('Index', select('interest_rate_index', 'InterestRateIndex'))}
+        {row('Fixed Or Floating', select('fixed_or_floating', 'FixedOrFloating'))}
+        {row('Loan Fees', money('loan_fees'))}
+        {row('Employee / Reg O', select('employee_or_reg_o', 'EmployeeRegO'))}
+        {row('Bank Vendor', select('bank_vendor', 'BankVendor'))}
+        {row('Leveraged Loan', select('leveraged_loan', YES_NO))}
+        {row('ESOP Loan', select('esop_loan', YES_NO))}
+        {row('Spread', input('spread', { placeholder: 'Enter text' }))}
+        {row('BEFD Borrower', select('befd_borrower', YES_NO))}
+        {row('Purpose Code', select('purpose_code', 'PurposeCode'))}
+        {row('Appraiser', input('appraiser'))}
       </div>
 
-      {/* Loan coding */}
-      <Section title="Loan Coding">
-        <div className="form-grid form-grid--2" style={{ gap: 0 }}>
-          <RowField label="Product Type">
-            <input value={loan.product_type || ''} onChange={(e) => set('product_type', e.target.value)} disabled={disabled} />
-          </RowField>
-          <RowField label="Call Report Type">
-            <input value={loan.call_report_type || ''} onChange={(e) => set('call_report_type', e.target.value)} disabled={disabled} />
-          </RowField>
-          <RowField label="Concentration Code">
-            <input value={loan.concentration_code || ''} onChange={(e) => set('concentration_code', e.target.value)} disabled={disabled} />
-          </RowField>
-          <RowField label="NAICS">
-            <input value={loan.naics || ''} onChange={(e) => set('naics', e.target.value)} disabled={disabled} />
-          </RowField>
-          <RowField label="HVCRE">
-            <select value={loan.hvcre || ''} onChange={(e) => set('hvcre', e.target.value)} disabled={disabled}>
-              <option value="">Select...</option><option value="Yes">Yes</option><option value="No">No</option>
-            </select>
-          </RowField>
-          <RowField label="Env Question">
-            <input value={loan.env_question || ''} onChange={(e) => set('env_question', e.target.value)} disabled={disabled} />
-          </RowField>
-        </div>
-      </Section>
+      <div className="loan-subheader">Collateral Section</div>
+      <div className="loan-grid">
+        {row('Collateral Type Primary', collateralTypeSelect('collateral_type_primary'))}
+        {row('Collateral Type Secondary', collateralTypeSelect('collateral_type_secondary'))}
+      </div>
+      <RepeatableTable
+        columns={COLLATERAL_COLUMNS}
+        rows={collateral}
+        onChange={setCollateral}
+        minRows={0}
+        disabled={disabled}
+        totals={collateral.length > 0 ? collateralTotals : null}
+        showAddButton={collateral.length === 0}
+        addLabel="Add Collateral"
+      />
+      <div className="loan-grid">
+        {row('Combined LTV (%)', input('combined_ltv', { type: 'number', step: '0.01' }))}
+        {row('Combined LTC (%)', input('combined_ltc', { type: 'number', step: '0.01' }))}
+        {row('Key Financial Metrics', select('key_financial_metric', 'KeyFinancialMetric'))}
+        {row('Metric Value', input('key_financial_metric_value', { type: 'number', step: '0.01' }))}
+        {row('NOI Source (non-OORE only)', select('noi_source_date', 'NOISource'))}
+        {row('NOI Date', date('noi_date'))}
+        {row('1st Lien 1-4 SFR (Y/N)', select('first_lien_sfr', YES_NO))}
+        {row('Cap Rate (Non-OORE)', input('cap_rate', { placeholder: 'Enter cap rate' }))}
+      </div>
 
-      {/* Tracked exceptions */}
-      <Section title="Tracked Credit Exception">
-        <RepeatableTable
-          columns={EXCEPTION_COLUMNS}
-          rows={loan.exceptions || []}
-          onChange={setExceptions}
-          minRows={0}
-          disabled={disabled}
-          showAddButton={(loan.exceptions || []).length === 0}
-          addLabel="Add Exception"
-        />
-      </Section>
+      <div className="loan-subheader">Other Loan Information</div>
+      <div className="form-grid form-grid--2">
+        <RowField label="Additional Comments:">{area('additional_comments')}</RowField>
+        <RowField label="Environmental Concerns Noted:">{area('environmental_concerns')}</RowField>
+      </div>
+      <RowField label="Condition to close:">{area('conditions_to_close', 4)}</RowField>
+      <div className="loan-grid loan-grid--3">
+        {row('Product Type', select('product_type', 'ProductType'))}
+        {row('Call Report Type', select('call_report_type', 'CallReportType'))}
+        {row('Concentration Code', select('concentration_code', 'ConcentrationCode'))}
+        {row('NAICS', select('naics', 'NAICS'))}
+        {row('HVCRE', select('hvcre', YES_NO))}
+        {row('Env Question', select('env_question', 'EnvQuestion'))}
+      </div>
 
-      {!disabled && canRemove && (
+      <div className="loan-subheader">Tracked Credit Exception</div>
+      <RepeatableTable
+        columns={EXCEPTION_COLUMNS}
+        rows={loan.exceptions || []}
+        onChange={(rows) => onChange({ ...loan, exceptions: rows })}
+        minRows={0}
+        disabled={disabled}
+        showAddButton={(loan.exceptions || []).length === 0}
+        addLabel="Add Exception"
+      />
+
+      {!disabled && (
         <div className="btn-bar">
-          <button type="button" className="btn btn--danger btn--sm" onClick={onRemove}>
-            Remove Loan {index + 1}
+          <button type="button" className="btn btn--secondary btn--sm" onClick={onAdd}>Add Loan</button>
+          <button type="button" className="btn btn--danger btn--sm" onClick={onRemove} disabled={!canRemove}>
+            Remove
           </button>
         </div>
       )}

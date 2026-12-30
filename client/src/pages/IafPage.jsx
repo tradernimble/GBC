@@ -7,7 +7,7 @@ import { TextField, DateField, SelectField, TextArea } from '../components/commo
 import { iafApi, larApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
 import { formatIsoDate } from '../utils/format';
-import { exportGenericToPdf } from '../utils/pdf';
+import PdfExportModal from '../components/common/PdfExportModal';
 
 // Terms whose "As Originally Approved" value comes from the selected loan in Section 1.
 const LOAN_MAPPED_TERMS = {
@@ -32,6 +32,7 @@ export default function IafPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -51,7 +52,7 @@ export default function IafPage() {
         rm: data.source.rm,
         original_lar_date: formatIsoDate(data.source.original_lar_date),
         original_lar_approval_date: formatIsoDate(data.source.original_lar_approval_date),
-        sponsor: data.source.multipleBorrowers ? '' : (data.source.borrowers[0] || ''),
+        sponsor: data.source.sponsor || (data.source.multipleBorrowers ? '' : data.source.borrowers[0] || ''),
       });
       setError('');
     } catch (err) {
@@ -104,37 +105,6 @@ export default function IafPage() {
     }
   };
 
-  const downloadPdf = () => {
-    exportGenericToPdf({
-      title: `Interim Action Form (${refNo})`,
-      config,
-      sections: [
-        { title: 'Borrower Information', rows: [
-          [source?.multipleBorrowers ? 'Sponsor' : 'Borrower', iaf.sponsor],
-          ['Address', iaf.address],
-          ['LOB Branch', iaf.lob_branch],
-          ['Date', iaf.iaf_date],
-          ['Current Risk Rating', iaf.current_risk_rating],
-          ['Proposed Risk Rating', iaf.proposed_risk_rating],
-          ['RM', iaf.rm],
-          ['Original LAR Date', iaf.original_lar_date],
-          ['Original LAR Approval Date', iaf.original_lar_approval_date],
-          ['BEFD Borrower', iaf.befd_borrower],
-        ]},
-        { title: 'Summary Overview', table: {
-          head: ['Terms', 'As Originally Approved', 'Proposed'],
-          body: items.map(i => [i.term_name, i.as_originally_approved || '', i.proposed || '']),
-        }},
-        { title: 'Justification', rows: [['Justification', iaf.justification]] },
-        { title: 'Approval', rows: [
-          ['Relationship Manager', iaf.approval_rm],
-          ['Approver', iaf.approver],
-          ['Approver Date', iaf.approver_date],
-        ]},
-      ],
-    });
-  };
-
   if (loading) return <Layout><Spinner /></Layout>;
   if (!iaf) return <Layout><Alert type="error">{error || 'Not found'}</Alert></Layout>;
 
@@ -154,10 +124,9 @@ export default function IafPage() {
         <div className="form-grid form-grid--3">
           <div>
             <TextField
-              label={source?.multipleBorrowers ? 'Sponsor' : 'Borrower'}
+              label="Sponsor"
               value={iaf.sponsor}
               onChange={(v) => setField('sponsor', v)}
-              hint={source?.multipleBorrowers ? 'Multiple borrowers on this LAR — enter the sponsor.' : undefined}
             />
             <div style={{ height: 10 }} />
             <TextArea label="Address" value={iaf.address} onChange={(v) => setField('address', v)} />
@@ -256,13 +225,17 @@ export default function IafPage() {
       </Section>
 
       <div className="btn-bar">
-        <button type="button" className="btn btn--secondary" onClick={downloadPdf}>PDF</button>
+        <button type="button" className="btn btn--secondary" onClick={() => setExporting(true)}>PDF</button>
         <button type="button" className="btn btn--ghost" onClick={() => navigate(`/lar/${id}/res`)}>Previous</button>
         <button type="button" className="btn" onClick={save} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" className="btn" onClick={() => navigate(`/lar/${id}/lcw`)}>Next</button>
       </div>
+
+      {exporting && (
+        <PdfExportModal larId={id} current="iaf" live={{ iaf: { ...iaf, summaryItems: items } }} onClose={() => setExporting(false)} />
+      )}
     </Layout>
   );
 }

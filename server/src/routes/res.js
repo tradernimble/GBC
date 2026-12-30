@@ -1,4 +1,6 @@
 const express = require('express');
+const multer = require('multer');
+const { parseExposureFile, buildTemplate } = require('../services/resImport');
 const { prisma } = require('../config/prisma');
 const { authenticate } = require('../middleware/auth');
 const { num, money, date, str } = require('../utils/coerce');
@@ -7,6 +9,25 @@ const {
 } = require('../utils/mappers');
 
 const router = express.Router();
+
+// The workbook is read and discarded; nothing is written to disk.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+router.get('/template', authenticate, async (req, res) => {
+  res.attachment('res-exposure-template.xlsx');
+  res.send(Buffer.from(await buildTemplate()));
+});
+
+// Reads exposure rows from an uploaded workbook. Nothing is saved until the
+// user reviews the grid and presses Save.
+router.post('/:larId/import', authenticate, upload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file was uploaded' });
+  try {
+    res.json({ loanExposure: await parseExposureFile(req.file.buffer, req.file.originalname) });
+  } catch (err) {
+    res.status(400).json({ error: err.expose ? err.message : 'That file could not be read. Upload an .xlsx or .csv file.' });
+  }
+});
 
 router.get('/:larId', authenticate, async (req, res) => {
   try {

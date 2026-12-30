@@ -36,11 +36,11 @@ export const configApi = {
 
 export const dropdownApi = {
   getAll: () => api.get('/dropdowns/grouped'),
-  getList: (listName) => api.get('/dropdowns', { params: { listName } }),
+  // Includes disabled values, so Settings can enable them again.
+  getList: (listName) => api.get('/dropdowns', { params: { listName, includeInactive: true } }),
   getListNames: () => api.get('/dropdowns/lists'),
   create: (data) => api.post('/dropdowns', data),
   update: (id, data) => api.put(`/dropdowns/${id}`, data),
-  remove: (id) => api.delete(`/dropdowns/${id}`),
 };
 
 export const userApi = {
@@ -71,6 +71,12 @@ export const ampApi = {
 export const resApi = {
   get: (larId) => api.get(`/res/${larId}`),
   populate: (larId) => api.post(`/res/${larId}/populate`),
+  importFile: (larId, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`/res/${larId}/import`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
+  template: () => api.get('/res/template', { responseType: 'blob' }),
   save: (larId, data) => api.put(`/res/${larId}`, data),
 };
 
@@ -81,7 +87,7 @@ export const iafApi = {
 
 export const lcwApi = {
   get: (larId) => api.get(`/lcw/${larId}`),
-  generate: (larId) => api.post(`/lcw/${larId}/generate`),
+  guidance: (answers) => api.post('/lcw/guidance', answers),
   saveWorksheet: (id, data) => api.put(`/lcw/worksheet/${id}`, data),
 };
 
@@ -106,7 +112,7 @@ export const attachmentApi = {
     });
   },
   remove: (id) => api.delete(`/attachments/${id}`),
-  downloadUrl: (id) => `${api.defaults.baseURL}/attachments/download/${id}`,
+  download: (id) => api.get(`/attachments/download/${id}`, { responseType: 'blob' }),
 };
 
 export default api;

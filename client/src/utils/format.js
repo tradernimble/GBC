@@ -1,7 +1,16 @@
 export function formatCurrency(value, symbol = '$') {
   const n = parseFloat(value);
   if (Number.isNaN(n)) return '';
-  return `${symbol} ${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  const digits = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${n < 0 ? '-' : ''}${symbol}${digits}`;
+}
+
+// A record can hold a value that has since been disabled in Settings. Keep it
+// selectable on that record so it is neither hidden nor lost on the next save.
+export function withCurrent(options, value) {
+  if (!value) return options;
+  const has = options.some((o) => (typeof o === 'object' ? o.value : o) === value);
+  return has ? options : [...options, value];
 }
 
 export function formatNumber(value) {

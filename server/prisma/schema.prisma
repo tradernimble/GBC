@@ -236,6 +236,10 @@ model Loan {
   noiSourceDate              String?  @map("noi_source_date")
   firstLienSfr               String?  @map("first_lien_sfr")
   capRate                    String?  @map("cap_rate")
+  noiDate                    DateTime? @map("noi_date") @db.Date
+  additionalComments         String?  @map("additional_comments")
+  environmentalConcerns      String?  @map("environmental_concerns")
+  conditionsToClose          String?  @map("conditions_to_close")
   combinedLtv                Decimal? @map("combined_ltv") @db.Decimal(10, 4)
   combinedLtc                Decimal? @map("combined_ltc") @db.Decimal(10, 4)
   displayOrder               Int      @default(0) @map("display_order")
@@ -302,6 +306,7 @@ model ApprovalSignature {
   larId         String    @map("lar_id") @db.Uuid
   roleTitle     String    @map("role_title")
   typedName     String?   @map("typed_name")
+  signature     String?
   userId        String?   @map("user_id") @db.Uuid
   signatureDate DateTime? @map("signature_date") @db.Date
   status        String    @default("Pending")
@@ -333,6 +338,10 @@ model AmpRecord {
   facility2Secondary  String?   @map("facility_2_secondary")
   facility3Secondary  String?   @map("facility_3_secondary")
   facility4Secondary  String?   @map("facility_4_secondary")
+  facility1Tertiary   String?   @map("facility_1_tertiary")
+  facility2Tertiary   String?   @map("facility_2_tertiary")
+  facility3Tertiary   String?   @map("facility_3_tertiary")
+  facility4Tertiary   String?   @map("facility_4_tertiary")
   guarantors          String?
   closingRequirements String?   @map("closing_requirements")
   entityType          String?   @map("entity_type")

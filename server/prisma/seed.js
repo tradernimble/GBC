@@ -43,6 +43,14 @@ const DROPDOWNS = {
   CovenantType: ['Leverage', 'Coverage', 'Liquidity', 'Other'],
   ProductType: ['Commercial Loan', 'Consumer Loan', 'Mortgage', 'Line of Credit'],
   PurposeCode: ['Debt Restructuring', 'Working Capital', 'Acquisition', 'Expansion', 'Refinance'],
+  // Starter values taken from the legacy screens; maintain them in Settings.
+  CallReportType: ['1A1-RE: 1-4 Family Construction', '1A2-RE: Other Construction & Land', '4A-Commercial & Industrial'],
+  ConcentrationCode: ['Automotive Repair (44)'],
+  NAICS: ['111140-Wheat Farming'],
+  EnvQuestion: ['Que-1'],
+  BankVendor: ['Appraiser', 'No'],
+  InterestRateIndex: ['Available Floating Rate', 'Prime', 'SOFR'],
+  ClosingRequirement: ['Executed Loan Documents', 'Proof of Insurance', 'Title Policy', 'Appraisal Received', 'Entity Documents'],
 };
 
 const TENANT_CONFIG = [
@@ -82,7 +90,7 @@ async function main() {
   console.log('Seeding admin user…');
   const adminRole = await prisma.role.findUnique({ where: { name: 'Admin' } });
   const adminUsername = normalizeUsername(process.env.SEED_ADMIN_USERNAME || 'admin');
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'ChangeMe!2026';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Lar-FirstRun#2026';
 
   // The seeded account is a way in on a blank install, nothing more. Refuse to
   // create it with a password that would not pass the policy, and say plainly

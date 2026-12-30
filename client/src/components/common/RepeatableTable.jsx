@@ -1,4 +1,6 @@
 import { useDropdowns } from '../../context/DropdownContext';
+import { withCurrent } from '../../utils/format';
+import CurrencyInput from './CurrencyInput';
 
 /**
  * Renders a table of repeatable rows driven by a column spec, so adding a
@@ -48,7 +50,7 @@ export default function RepeatableTable({
 
     switch (col.type) {
       case 'select': {
-        const opts = col.listName ? listOptions(col.listName) : (col.options || []);
+        const opts = withCurrent(col.listName ? listOptions(col.listName) : (col.options || []), value);
         return (
           <select {...common}>
             <option value="">{col.placeholder || 'Select...'}</option>
@@ -77,12 +79,19 @@ export default function RepeatableTable({
             onChange={(e) => update(index, col.key, e.target.value || null)}
           />
         );
-      case 'number':
       case 'currency':
+        return (
+          <CurrencyInput
+            disabled={common.disabled}
+            value={value}
+            onChange={(v) => update(index, col.key, v)}
+          />
+        );
+      case 'number':
         return (
           <input
             type="number"
-            step={col.type === 'currency' ? '0.01' : 'any'}
+            step="any"
             disabled={common.disabled}
             value={value ?? ''}
             onChange={(e) => update(index, col.key, e.target.value === '' ? '' : Number(e.target.value))}

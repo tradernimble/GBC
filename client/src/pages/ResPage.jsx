@@ -8,7 +8,7 @@ import { Spinner, Alert } from '../components/common/Misc';
 import { resApi, larApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
 import { formatCurrency, sum } from '../utils/format';
-import { exportGenericToPdf } from '../utils/pdf';
+import PdfExportModal from '../components/common/PdfExportModal';
 
 const EXPOSURE_COLUMNS = [
   { key: 'borrower_number', label: 'Borrower #', type: 'text' },
@@ -50,6 +50,7 @@ export default function ResPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const cur = config.currency_symbol || '$';
 
@@ -89,8 +90,6 @@ export default function ResPage() {
 
   const totalCommit = sum(loanExposure, 'gbc_commit');
   const totalPrincipal = sum(loanExposure, 'gbc_principal');
-  const interestTotal = sum(interestBearing, 'avg_balance');
-  const nonInterestTotal = sum(nonInterestBearing, 'avg_balance');
 
   const populate = async () => {
     setError('');
@@ -100,6 +99,35 @@ export default function ResPage() {
       setSuccess('Populated from LAR Section 1. Review and complete the remaining columns.');
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to populate');
+    }
+  };
+
+  const importFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setSuccess('');
+    try {
+      const { data } = await resApi.importFile(id, file);
+      setLoanExposure(data.loanExposure);
+      setSuccess(`Loaded ${data.loanExposure.length} row(s) from ${file.name}. Review them and press Save.`);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Unable to read the file');
+    }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      const { data } = await resApi.template();
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'res-exposure-template.xlsx';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Unable to download the template');
     }
   };
 
@@ -118,44 +146,6 @@ export default function ResPage() {
     }
   };
 
-  const downloadPdf = () => {
-    exportGenericToPdf({
-      title: `Relationship Exposure Summary (${refNo})`,
-      config,
-      sections: [
-        { title: 'Loan / Relationship Exposure', table: {
-          head: ['Borrower #', 'Borrower', 'Loan #', 'Officer', 'Product', 'Rate', 'Loan Amount', 'Commit', 'Principal'],
-          body: loanExposure.map(r => [
-            r.borrower_number || '', r.borrower_name || '', r.loan_number || '', r.officer || '',
-            r.product || '', r.interest_rate || '',
-            formatCurrency(r.gbc_loan_amount, cur), formatCurrency(r.gbc_commit, cur),
-            formatCurrency(r.gbc_principal, cur),
-          ]),
-        }},
-        { title: 'Totals', rows: [
-          ['Total Exposure Commit', formatCurrency(totalCommit, cur)],
-          ['Total Exposure Principal Bal', formatCurrency(totalPrincipal, cur)],
-        ]},
-        { title: 'Borrower Exposure', table: {
-          head: ['Borrower #', 'Borrower Name', 'Exposure'],
-          body: borrowerExposure.map(b => [b.borrower_number || '', b.borrower_name || '', formatCurrency(b.exposure, cur)]),
-        }},
-        { title: 'Interest-Bearing Deposits', table: {
-          head: ['Borrower #', 'Account #', 'Account Type', 'Avg Balance'],
-          body: [...interestBearing.map(a => [a.borrower_number || '', a.account_number || '',
-            a.account_category || '', formatCurrency(a.avg_balance, cur)]),
-            ['', '', 'Total', formatCurrency(interestTotal, cur)]],
-        }},
-        { title: 'Non-Interest-Bearing Deposits', table: {
-          head: ['Borrower #', 'Account #', 'Account Type', 'Avg Balance'],
-          body: [...nonInterestBearing.map(a => [a.borrower_number || '', a.account_number || '',
-            a.account_category || '', formatCurrency(a.avg_balance, cur)]),
-            ['', '', 'Total', formatCurrency(nonInterestTotal, cur)]],
-        }},
-      ],
-    });
-  };
-
   if (loading) return <Layout><Spinner /></Layout>;
 
   return (
@@ -166,7 +156,16 @@ export default function ResPage() {
       <Section
         title="Loan / Relationship Exposure"
         align="left"
-        actions={<button type="button" className="btn btn--sm" onClick={populate}>Populate</button>}
+        actions={
+          <span className="flex gap-2">
+            <label className="btn btn--sm">
+              Populate from Excel
+              <input type="file" hidden accept=".xlsx,.csv" onChange={importFile} />
+            </label>
+            <button type="button" className="btn btn--sm btn--secondary" onClick={downloadTemplate}>Excel Template</button>
+            <button type="button" className="btn btn--sm btn--secondary" onClick={populate}>Populate from LAR</button>
+          </span>
+        }
       >
         <RepeatableTable
           columns={EXPOSURE_COLUMNS}
@@ -209,29 +208,25 @@ export default function ResPage() {
       <div className="form-grid form-grid--2">
         <Section title="Interest-Bearing" align="left">
           <RepeatableTable columns={DEPOSIT_COLUMNS} rows={interestBearing} onChange={setInterestBearing} minRows={1} />
-          <div className="row-field" style={{ marginTop: 10 }}>
-            <div className="row-field__label">Interest-Bearing Total</div>
-            <div className="row-field__value"><input value={formatCurrency(interestTotal, cur)} readOnly disabled /></div>
-          </div>
         </Section>
 
         <Section title="Non-Interest-Bearing" align="left">
           <RepeatableTable columns={DEPOSIT_COLUMNS} rows={nonInterestBearing} onChange={setNonInterestBearing} minRows={1} />
-          <div className="row-field" style={{ marginTop: 10 }}>
-            <div className="row-field__label">Non-Interest-Bearing Total</div>
-            <div className="row-field__value"><input value={formatCurrency(nonInterestTotal, cur)} readOnly disabled /></div>
-          </div>
         </Section>
       </div>
 
       <div className="btn-bar">
-        <button type="button" className="btn btn--secondary" onClick={downloadPdf}>PDF</button>
+        <button type="button" className="btn btn--secondary" onClick={() => setExporting(true)}>PDF</button>
         <button type="button" className="btn btn--ghost" onClick={() => navigate(`/lar/${id}/amp`)}>Prev</button>
         <button type="button" className="btn" onClick={save} disabled={saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" className="btn" onClick={() => navigate(`/lar/${id}/iaf`)}>Next</button>
       </div>
+
+      {exporting && (
+        <PdfExportModal larId={id} current="res" live={{ res: { loanExposure, interestBearing, nonInterestBearing } }} onClose={() => setExporting(false)} />
+      )}
     </Layout>
   );
 }

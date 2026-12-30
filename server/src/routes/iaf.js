@@ -44,6 +44,7 @@ router.get('/:larId', authenticate, async (req, res) => {
         : null,
       original_lar_date: day(lar.submittedAt),
       original_lar_approval_date: day(lar.approvedAt),
+      sponsor: lar.sponsor,
       multipleBorrowers: lar.borrowers.length > 1,
       borrowers: lar.borrowers.map(b => b.borrowerName),
       loans: lar.loans.map(l => ({

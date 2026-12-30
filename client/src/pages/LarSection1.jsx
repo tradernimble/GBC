@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
 import Section from '../components/common/Section';
@@ -6,11 +6,11 @@ import RepeatableTable from '../components/common/RepeatableTable';
 import LoanSummary from '../components/lar/LoanSummary';
 import ApprovalPanel from '../components/approval/ApprovalPanel';
 import AttachmentPanel from '../components/common/AttachmentPanel';
-import { SelectField, TextField, CurrencyField, TextArea, YesNoField } from '../components/common/Field';
-import { Spinner, Alert, StatusPill } from '../components/common/Misc';
-import { larApi, userApi } from '../services/api';
+import { SelectField, TextField, CurrencyField, YesNoField } from '../components/common/Field';
+import { Spinner, Alert, StatusPill, Modal } from '../components/common/Misc';
+import { larApi, userApi, workflowApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
-import { exportLarToPdf } from '../utils/pdf';
+import PdfExportModal from '../components/common/PdfExportModal';
 
 const BORROWER_COLUMNS = [
   { key: 'borrower_name', label: 'Borrower Name', type: 'text' },
@@ -31,6 +31,13 @@ const EMPTY_LOAN = {
   less_participation: '', net_gbc_loan_amount: '', collateral: [], exceptions: [],
 };
 
+// Fields that used to be held once per request and now belong to each loan.
+const OTHER_INFO = ['additional_comments', 'environmental_concerns', 'conditions_to_close'];
+
+// An untouched blank loan is not saved, so it does not produce an empty worksheet.
+const hasContent = (loan) => Object.entries(loan).some(([, v]) =>
+  (Array.isArray(v) ? v.length > 0 : v !== '' && v !== null && v !== undefined));
+
 export default function LarSection1() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -49,8 +56,10 @@ export default function LarSection1() {
 
   const readOnly = lar?.status === 'Approved';
 
-  // StrictMode runs effects twice in dev; without this the draft is created twice.
-  const creating = useRef(false);
+  const isNew = !id || id === 'new';
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [comments, setComments] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,7 +71,12 @@ export default function LarSection1() {
       setLar(larRes.data);
       setBorrowers(larRes.data.borrowers.length ? larRes.data.borrowers : [{ borrower_name: '' }]);
       setGuarantors(larRes.data.guarantors.length ? larRes.data.guarantors : [{ guarantor_name: '' }]);
-      setLoans(larRes.data.loans.length ? larRes.data.loans : [{ ...EMPTY_LOAN }]);
+      const loaded = larRes.data.loans.length ? larRes.data.loans : [{ ...EMPTY_LOAN }];
+      // Carry request-level text saved by the previous version onto the first loan.
+      if (!loaded.some(l => OTHER_INFO.some(k => l[k]))) {
+        loaded[0] = { ...loaded[0], ...Object.fromEntries(OTHER_INFO.map(k => [k, larRes.data[k] || ''])) };
+      }
+      setLoans(loaded);
       setSignatures(larRes.data.signatures);
       setManagers(mgrRes.data);
       setError('');
@@ -73,24 +87,23 @@ export default function LarSection1() {
     }
   }, [id]);
 
-  // "New" has no record yet: create a draft, then route to its real id.
-  // `/lar/new` is a static route, so useParams() gives no id there; `/lar/:id`
-  // would give the literal 'new'. Treat both as "create a draft".
+  // A new request exists only on screen until it is first saved; that is when
+  // it is given a LAR number.
   useEffect(() => {
-    if (!id || id === 'new') {
-      if (creating.current) return;
-      creating.current = true;
-      larApi.create({ status: 'Draft' })
-        .then(({ data }) => navigate(`/lar/${data.id}`, { replace: true }))
-        .catch((err) => {
-          creating.current = false;
-          setError(err.response?.data?.error || 'Unable to create request');
-          setLoading(false);
-        });
+    if (!isNew) {
+      load();
       return;
     }
-    load();
-  }, [id, load, navigate]);
+    setLar({ status: 'Draft' });
+    setBorrowers([{ borrower_name: '' }]);
+    setGuarantors([{ guarantor_name: '' }]);
+    setLoans([{ ...EMPTY_LOAN }]);
+    setSignatures([]);
+    userApi.getRelationshipManagers()
+      .then(({ data }) => setManagers(data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [isNew, load]);
 
   const setField = (key, value) => setLar((prev) => ({ ...prev, [key]: value }));
 
@@ -110,22 +123,54 @@ export default function LarSection1() {
     return options;
   })();
 
+  const persist = async (larId) => {
+    // The request-level copies are cleared: the text is now saved with each loan.
+    await larApi.update(larId, { ...lar, additional_comments: '', environmental_concerns: '', conditions_to_close: '' });
+    await larApi.saveBorrowers(larId, borrowers.filter(b => b.borrower_name));
+    await larApi.saveGuarantors(larId, guarantors.filter(g => g.guarantor_name));
+    await larApi.saveLoans(larId, loans.filter(hasContent));
+  };
+
   const save = async () => {
-    setSaving(true);
     setError('');
     setSuccess('');
+    if (isNew && (!lar.relationship_status || !lar.originating_bank)) {
+      setError('Choose a Relationship Status and an Originating Bank to create the request.');
+      return false;
+    }
+    setSaving(true);
+    let createdId = null;
     try {
-      await larApi.update(id, lar);
-      await larApi.saveBorrowers(id, borrowers.filter(b => b.borrower_name));
-      await larApi.saveGuarantors(id, guarantors.filter(g => g.guarantor_name));
-      await larApi.saveLoans(id, loans);
-      await larApi.saveSignatures(id, signatures);
+      if (isNew) createdId = (await larApi.create(lar)).data.id;
+      const larId = createdId || id;
+      await persist(larId);
+      if (!createdId) {
+        await larApi.saveSignatures(larId, signatures);
+        await load();
+      }
       setSuccess('Saved.');
-      await load();
+      return true;
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to save');
+      return false;
     } finally {
       setSaving(false);
+      // Move to the real record even if a later step failed, so that saving
+      // again updates it instead of creating a second one.
+      if (createdId) navigate(`/lar/${createdId}`, { replace: true });
+    }
+  };
+
+  const submit = async () => {
+    setConfirmSubmit(false);
+    if (!(await save())) return;
+    try {
+      await workflowApi.submit(id, comments);
+      setComments('');
+      await load();
+      setSuccess('Submitted for approval.');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Unable to submit');
     }
   };
 
@@ -139,14 +184,16 @@ export default function LarSection1() {
   if (loading) return <Layout><Spinner /></Layout>;
   if (!lar) return <Layout><Alert type="error">{error || 'Request not found'}</Alert></Layout>;
 
+  const canSubmit = !isNew && (lar.status === 'Draft' || lar.status === 'Returned');
+
   return (
-    <Layout title={`Loan Approval Request (${lar.ref_no})`} showDescription>
+    <Layout title={lar.ref_no ? `Loan Approval Request (${lar.ref_no})` : 'New Loan Approval Request'} showDescription>
       <Alert type="error" onClose={() => setError('')}>{error}</Alert>
       <Alert type="success" onClose={() => setSuccess('')}>{success}</Alert>
 
       <div className="flex-between" style={{ marginBottom: 12 }}>
         <div className="flex gap-2" style={{ alignItems: 'center' }}>
-          <strong>{lar.ref_no}</strong>
+          <strong>{lar.ref_no || 'The LAR number is assigned when you first save.'}</strong>
           <StatusPill status={lar.status} />
         </div>
         {readOnly && <span className="muted">Approved requests are read-only.</span>}
@@ -227,6 +274,7 @@ export default function LarSection1() {
           loan={loan}
           index={index}
           onChange={(next) => updateLoan(index, next)}
+          onAdd={addLoan}
           onRemove={() => removeLoan(index)}
           canRemove={loans.length > 1}
           disabled={readOnly}
@@ -234,47 +282,65 @@ export default function LarSection1() {
         />
       ))}
 
-      {!readOnly && (
-        <div className="btn-bar">
-          <button type="button" className="btn btn--secondary" onClick={addLoan}>Add Loan</button>
-        </div>
+      {/* Just after the first save the record has not loaded yet. */}
+      {!isNew && lar.id && (
+        <>
+          <ApprovalPanel
+            lar={lar}
+            signatures={signatures}
+            onSignaturesChange={setSignatures}
+            onRefresh={load}
+            disabled={readOnly}
+          />
+          <AttachmentPanel larId={id} disabled={readOnly} />
+        </>
       )}
 
-      <Section title="Other Loan Information">
-        <div className="form-grid form-grid--2">
-          <TextArea label="Additional Comments:" value={lar.additional_comments}
-            onChange={(v) => setField('additional_comments', v)} disabled={readOnly} />
-          <TextArea label="Environmental Concerns Noted:" value={lar.environmental_concerns}
-            onChange={(v) => setField('environmental_concerns', v)} disabled={readOnly} />
-        </div>
-        <div style={{ height: 12 }} />
-        <TextArea label="Condition to close:" rows={4} value={lar.conditions_to_close}
-          onChange={(v) => setField('conditions_to_close', v)} disabled={readOnly} />
-      </Section>
-
-      <ApprovalPanel
-        lar={lar}
-        signatures={signatures}
-        onSignaturesChange={setSignatures}
-        onRefresh={load}
-        disabled={readOnly}
-      />
-
-      <AttachmentPanel larId={id} disabled={readOnly} />
-
       <div className="btn-bar">
-        <button type="button" className="btn btn--secondary"
-          onClick={() => exportLarToPdf({ lar, borrowers, guarantors, loans, signatures, config })}>
-          Download PDF
-        </button>
+        {!isNew && (
+          <button type="button" className="btn btn--secondary" onClick={() => setExporting(true)}>
+            Download PDF
+          </button>
+        )}
         <button type="button" className="btn btn--ghost" onClick={() => navigate('/dashboard')}>Dashboard</button>
         {!readOnly && (
           <button type="button" className="btn" onClick={save} disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         )}
-        <button type="button" className="btn" onClick={() => navigate(`/lar/${id}/amp`)}>Next</button>
+        {canSubmit && (
+          <button type="button" className="btn btn--success" onClick={() => setConfirmSubmit(true)} disabled={saving}>
+            Submit
+          </button>
+        )}
+        {!isNew && (
+          <button type="button" className="btn" onClick={() => navigate(`/lar/${id}/amp`)}>Next</button>
+        )}
       </div>
+
+      {confirmSubmit && (
+        <Modal
+          title="Submit for Approval"
+          onClose={() => setConfirmSubmit(false)}
+          footer={
+            <>
+              <button type="button" className="btn btn--ghost" onClick={() => setConfirmSubmit(false)}>Cancel</button>
+              <button type="button" className="btn" onClick={submit}>Save and Submit</button>
+            </>
+          }
+        >
+          <TextField label="Comments (optional)" value={comments} onChange={setComments} />
+        </Modal>
+      )}
+
+      {exporting && (
+        <PdfExportModal
+          larId={id}
+          current="lar"
+          live={{ lar: { ...lar, borrowers, guarantors, loans: loans.filter(hasContent), signatures } }}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </Layout>
   );
 }

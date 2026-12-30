@@ -1,4 +1,6 @@
 import { useDropdowns } from '../../context/DropdownContext';
+import { withCurrent } from '../../utils/format';
+import CurrencyInput from './CurrencyInput';
 
 export function Field({ label, required, error, hint, children }) {
   return (
@@ -42,13 +44,7 @@ export function NumberField({ label, value, onChange, required, error, hint, ...
 export function CurrencyField({ label, value, onChange, required, error, hint, ...rest }) {
   return (
     <Field label={label} required={required} error={error} hint={hint}>
-      <input
-        type="number"
-        step="0.01"
-        value={value ?? ''}
-        onChange={(e) => onChange?.(e.target.value === '' ? '' : Number(e.target.value))}
-        {...rest}
-      />
+      <CurrencyInput value={value} onChange={onChange} {...rest} />
     </Field>
   );
 }
@@ -88,7 +84,7 @@ export function SelectField({
   const { options: listOptions } = useDropdowns();
   // A listName pulls values from the admin-managed dropdown master;
   // explicit options are the escape hatch for one-off, non-configurable lists.
-  const resolved = listName ? listOptions(listName) : options;
+  const resolved = withCurrent(listName ? listOptions(listName) : options, value);
 
   return (
     <Field label={label} required={required} error={error} hint={hint}>

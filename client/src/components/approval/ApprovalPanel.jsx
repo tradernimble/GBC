@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import Section from '../common/Section';
 import { Modal, Alert } from '../common/Misc';
 import { workflowApi } from '../../services/api';
@@ -26,7 +26,6 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
 
   const canApprove = user?.role === 'Admin' ||
     (STAGE_APPROVERS[lar.status] || []).includes(user?.role);
-  const canSubmit = lar.status === 'Draft' || lar.status === 'Returned';
 
   const updateSignature = (id, key, value) => {
     onSignaturesChange(signatures.map(s => (s.id === id ? { ...s, [key]: value } : s)));
@@ -36,7 +35,6 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
     setBusy(true);
     setError('');
     try {
-      if (action === 'submit') await workflowApi.submit(lar.id, comments);
       if (action === 'approve') await workflowApi.approve(lar.id, comments);
       if (action === 'return') await workflowApi.returnRequest(lar.id, comments);
       setAction(null);
@@ -54,48 +52,41 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
       <Section title="Loan Approval">
         <Alert type="error" onClose={() => setError('')}>{error}</Alert>
 
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th style={{ width: '28%' }}>Approval Role</th>
-                <th>Typed Name</th>
-                <th style={{ width: 170 }}>Date</th>
-                <th style={{ width: 110 }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {signatures.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.role_title}</td>
-                  <td>
-                    <input
-                      value={s.typed_name || ''}
-                      onChange={(e) => updateSignature(s.id, 'typed_name', e.target.value)}
-                      disabled={disabled}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="date"
-                      value={s.signature_date ? String(s.signature_date).slice(0, 10) : ''}
-                      onChange={(e) => updateSignature(s.id, 'signature_date', e.target.value || null)}
-                      disabled={disabled}
-                    />
-                  </td>
-                  <td>{s.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="approval-grid">
+          {signatures.map((s) => (
+            <Fragment key={s.id}>
+              <div className="approval-grid__label">{s.role_title}&rsquo;s Signature</div>
+              <input
+                className="signature"
+                aria-label={`${s.role_title} signature`}
+                value={s.signature || ''}
+                onChange={(e) => updateSignature(s.id, 'signature', e.target.value)}
+                disabled={disabled}
+              />
+              <div className="approval-grid__date">Date</div>
+
+              <div className="approval-grid__label">
+                {s.role_title}&rsquo;s Typed Name
+                {s.status !== 'Pending' && <span className="muted">&nbsp;({s.status})</span>}
+              </div>
+              <input
+                aria-label={`${s.role_title} typed name`}
+                value={s.typed_name || ''}
+                onChange={(e) => updateSignature(s.id, 'typed_name', e.target.value)}
+                disabled={disabled}
+              />
+              <input
+                type="date"
+                aria-label={`${s.role_title} date`}
+                value={s.signature_date ? String(s.signature_date).slice(0, 10) : ''}
+                onChange={(e) => updateSignature(s.id, 'signature_date', e.target.value || null)}
+                disabled={disabled}
+              />
+            </Fragment>
+          ))}
         </div>
 
         <div className="btn-bar">
-          {canSubmit && (
-            <button type="button" className="btn" onClick={() => setAction('submit')}>
-              Submit for Approval
-            </button>
-          )}
           {canApprove && STAGE_APPROVERS[lar.status] && (
             <>
               <button type="button" className="btn btn--danger" onClick={() => setAction('return')}>
@@ -139,8 +130,7 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
 
       {action && (
         <Modal
-          title={action === 'submit' ? 'Submit for Approval'
-            : action === 'approve' ? 'Approve Request' : 'Return for Changes'}
+          title={action === 'approve' ? 'Approve Request' : 'Return for Changes'}
           onClose={() => { setAction(null); setComments(''); }}
           footer={
             <>

@@ -581,3 +581,31 @@ select:disabled { opacity: 0.65; }
 
 .color-input { display: flex; gap: 8px; align-items: center; }
 .color-input input[type="color"] { width: 44px; height: 34px; padding: 2px; cursor: pointer; }
+
+.link-btn { background: none; border: none; padding: 0; color: var(--primary); text-decoration: underline; font-size: inherit; }
+
+/* Loan summary: paired label/value rows, as on the legacy form */
+.loan-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 8px; }
+.loan-grid--3 { grid-template-columns: repeat(3, 1fr); }
+.loan-grid .row-field--full { grid-column: 1 / -1; }
+.loan-grid--3 .row-field { grid-template-columns: minmax(110px, 150px) 1fr; }
+.loan-subheader {
+  background: var(--section-header-bg); color: var(--section-header-text);
+  text-align: center; font-weight: 600; padding: 7px; margin: 14px 0 8px;
+}
+@media (max-width: 1100px) { .loan-grid--3 { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .loan-grid { grid-template-columns: 1fr; } }
+
+/* Loan approval: signature over typed name, date alongside */
+.approval-grid { display: grid; grid-template-columns: minmax(200px, 300px) 1fr 200px; gap: 4px 10px; align-items: center; }
+.approval-grid__label { background: var(--field-bg); padding: 8px 10px; font-size: 12.5px; font-weight: 500; align-self: stretch; }
+.approval-grid__date { background: var(--field-bg); text-align: center; padding: 8px; font-size: 12.5px; font-weight: 500; }
+.approval-grid input { width: 100%; padding: 6px 8px; background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--radius); }
+.approval-grid input.signature { font-family: 'Segoe Script', 'Brush Script MT', cursive; font-size: 17px; }
+
+.check-list { display: grid; gap: 8px; }
+.check-list label { display: flex; gap: 8px; align-items: center; }
+.env-rule.is-active { background: #E3F2FD; font-weight: 600; }
+
+/* Keep dropdown text readable in wide tables; the table scrolls instead. */
+.data-table select { min-width: 120px; }

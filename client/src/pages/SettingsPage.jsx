@@ -202,17 +202,6 @@ function DropdownTab() {
     }
   };
 
-  const remove = async (row) => {
-    try {
-      await dropdownApi.remove(row.id);
-      setSuccess('Value deleted.');
-      await loadRows();
-      reload();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Unable to delete');
-    }
-  };
-
   if (loading) return <Spinner />;
 
   return (
@@ -221,6 +210,9 @@ function DropdownTab() {
       <Alert type="success" onClose={() => setSuccess('')}>{success}</Alert>
 
       <Section title="Dropdown Master" align="left">
+        <p className="muted" style={{ marginTop: 0 }}>
+          Values cannot be deleted. Disable one to remove it from the dropdowns; records that already use it keep it.
+        </p>
         <div className="form-grid form-grid--3" style={{ alignItems: 'end' }}>
           <SelectField
             label="List Name"
@@ -274,8 +266,6 @@ function DropdownTab() {
                   <button type="button" className="btn btn--ghost btn--sm" onClick={() => toggleActive(row)}>
                     {row.is_active ? 'Disable' : 'Enable'}
                   </button>
-                  {' '}
-                  <button type="button" className="btn btn--danger btn--sm" onClick={() => remove(row)}>Delete</button>
                 </td>
               </tr>
             ))}

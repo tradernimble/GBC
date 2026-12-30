@@ -109,14 +109,7 @@ router.put('/:id', authenticate, authorize('Admin'), async (req, res) => {
   }
 });
 
-router.delete('/:id', authenticate, authorize('Admin'), async (req, res) => {
-  try {
-    await prisma.dropdownList.delete({ where: { id: Number(req.params.id) } });
-    res.json({ message: 'Value deleted' });
-  } catch (err) {
-    if (err.code === 'P2025') return res.status(404).json({ error: 'Value not found' });
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
+// Values are never hard-deleted: saved requests refer to them by text.
+// Disable a value (PUT isActive: false) to remove it from the dropdowns.
 
 module.exports = router;

@@ -8,8 +8,8 @@ import { Spinner, Alert } from '../components/common/Misc';
 import { ampApi, larApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
 import { useDropdowns } from '../context/DropdownContext';
-import { addMonths } from '../utils/format';
-import { exportGenericToPdf } from '../utils/pdf';
+import { addMonths, withCurrent } from '../utils/format';
+import PdfExportModal from '../components/common/PdfExportModal';
 
 const REPORTING_COLUMNS = [
   { key: 'financial', label: 'Financial', type: 'select', listName: 'AMPFinancialType', placeholder: 'Find items' },
@@ -19,6 +19,7 @@ const REPORTING_COLUMNS = [
   { key: 'days', label: 'Days', type: 'text', placeholder: 'Days' },
   { key: 'period_end', label: 'Period End', type: 'select', listName: 'AMPPeriodEnd', placeholder: 'Find items' },
   { key: 'last_in_file', label: 'Last In File', type: 'date' },
+  { key: 'next_owe_date', label: 'Next Owe Date', type: 'date' },
   { key: 'next_due_date', label: 'Next Due Date', type: 'date' },
   { key: 'additional_comment', label: 'Addt. Comment', type: 'text', placeholder: 'Enter text' },
 ];
@@ -40,16 +41,21 @@ export default function AmpPage() {
   const [reporting, setReporting] = useState([]);
   const [covenants, setCovenants] = useState([]);
   const [refNo, setRefNo] = useState('');
+  const [managerName, setManagerName] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [ampRes, larRes] = await Promise.all([ampApi.get(id), larApi.get(id)]);
-      setAmp(ampRes.data);
+      // The Relationship Manager always follows LAR Section 1.
+      const manager = larRes.data.relationship_manager_name || '';
+      setManagerName(manager);
+      setAmp({ ...ampRes.data, amp_rm: manager });
       setReporting(ampRes.data.financialReporting.length ? ampRes.data.financialReporting : [{}, {}]);
       setCovenants(ampRes.data.covenants.length ? ampRes.data.covenants : [{}, {}]);
       setRefNo(larRes.data.ref_no);
@@ -90,47 +96,20 @@ export default function AmpPage() {
   };
 
   const clear = () => {
-    setAmp((prev) => ({ lar_id: prev.lar_id, borrowerList: prev.borrowerList, guarantorList: prev.guarantorList }));
+    setAmp((prev) => ({ amp_rm: managerName, lar_id: prev.lar_id, borrowerList: prev.borrowerList, guarantorList: prev.guarantorList }));
     setReporting([{}, {}]);
     setCovenants([{}, {}]);
-  };
-
-  const downloadPdf = () => {
-    exportGenericToPdf({
-      title: `Account Monitoring Plan (${refNo})`,
-      config,
-      sections: [
-        { title: 'AMP Details', rows: [
-          ['Last Annual Review', amp.last_annual_review],
-          ['Next Annual Review', amp.next_annual_review],
-          ['ACH Approval Date / LAR Date', amp.ach_approval_date],
-          ['ACH Maturity/Annual Review Date', amp.ach_maturity_date],
-          ['Facility #1', amp.facility_1],
-          ['Facility #2', amp.facility_2],
-          ['Facility #3', amp.facility_3],
-          ['Facility #4', amp.facility_4],
-          ['Guarantor(s)', amp.guarantors],
-          ['Closing Requirements', amp.closing_requirements],
-          ['Entity Type', amp.entity_type],
-          ['Fiscal Year End', amp.fiscal_year_end],
-        ]},
-        { title: 'Financial Reporting', table: {
-          head: ['Financial', 'For', 'Quality', 'Frequency', 'Days', 'Period End', 'Next Due Date'],
-          body: reporting.map(r => [r.financial || '', r.for_field || '', r.quality || '',
-            r.frequency || '', r.days || '', r.period_end || '', r.next_due_date || '']),
-        }},
-        { title: 'Financial Covenants', table: {
-          head: ['Type', 'Ratio', 'Defined', 'When Measured'],
-          body: covenants.map(c => [c.type || '', c.ratio || '', c.defined || '', c.when_measured || '']),
-        }},
-      ],
-    });
   };
 
   if (loading) return <Layout><Spinner /></Layout>;
   if (!amp) return <Layout><Alert type="error">{error || 'Not found'}</Alert></Layout>;
 
-  const facilityOptions = options('CollateralType');
+  const dropdown = (key, listName) => (
+    <select value={amp[key] || ''} onChange={(e) => setField(key, e.target.value)}>
+      <option value="">Find items</option>
+      {withCurrent(options(listName), amp[key]).map(o => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
 
   return (
     <Layout title={`Account Monitoring Plan (${refNo})`}>
@@ -158,28 +137,24 @@ export default function AmpPage() {
               onChange={(e) => setField('ach_maturity_date', e.target.value)} />
           </RowField>
 
-          {[1, 2, 3, 4].map((n) => (
-            <RowField key={n} label={`Facility #${n}`}>
-              <select value={amp[`facility_${n}`] || ''} onChange={(e) => setField(`facility_${n}`, e.target.value)}>
-                <option value="">Find items</option>
-                {facilityOptions.map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </RowField>
-          ))}
+        </div>
 
+        {[1, 2, 3, 4].map((n) => (
+          <RowField key={n} label={`Facility #${n}`}>
+            <div className="form-grid form-grid--3">
+              {dropdown(`facility_${n}`, 'CollateralType')}
+              {dropdown(`facility_${n}_secondary`, 'CollateralType')}
+              {dropdown(`facility_${n}_tertiary`, 'CollateralType')}
+            </div>
+          </RowField>
+        ))}
+
+        <div className="form-grid form-grid--2" style={{ gap: 0 }}>
           <RowField label="Guarantor(s)">
             <input value={amp.guarantors || ''} onChange={(e) => setField('guarantors', e.target.value)} placeholder="Enter text" />
           </RowField>
-          <RowField label="Entity Type">
-            <select value={amp.entity_type || ''} onChange={(e) => setField('entity_type', e.target.value)}>
-              <option value="">Find items</option>
-              {options('EntityType').map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </RowField>
-
-          <RowField label="Closing Requirements">
-            <input value={amp.closing_requirements || ''} onChange={(e) => setField('closing_requirements', e.target.value)} placeholder="Find items" />
-          </RowField>
+          <RowField label="Entity Type">{dropdown('entity_type', 'EntityType')}</RowField>
+          <RowField label="Closing Requirements">{dropdown('closing_requirements', 'ClosingRequirement')}</RowField>
           <RowField label="Fiscal Year End">
             <input value={amp.fiscal_year_end || ''} onChange={(e) => setField('fiscal_year_end', e.target.value)} placeholder="Enter text" />
           </RowField>
@@ -231,13 +206,14 @@ export default function AmpPage() {
             <input type="date" value={amp.amp_date?.slice(0, 10) || ''} onChange={(e) => setField('amp_date', e.target.value)} />
           </RowField>
           <RowField label="Relationship Manager">
-            <input value={amp.amp_rm || ''} onChange={(e) => setField('amp_rm', e.target.value)} />
+            <input value={amp.amp_rm || ''} readOnly disabled
+              title="Taken from the Relationship Manager on LAR Section 1" />
           </RowField>
         </div>
       </Section>
 
       <div className="btn-bar">
-        <button type="button" className="btn btn--secondary" onClick={downloadPdf}>PDF</button>
+        <button type="button" className="btn btn--secondary" onClick={() => setExporting(true)}>PDF</button>
         <button type="button" className="btn btn--ghost" onClick={() => navigate(`/lar/${id}`)}>Prev</button>
         <button type="button" className="btn btn--ghost" onClick={clear}>Clear</button>
         <button type="button" className="btn" onClick={save} disabled={saving}>
@@ -245,6 +221,10 @@ export default function AmpPage() {
         </button>
         <button type="button" className="btn" onClick={() => navigate(`/lar/${id}/res`)}>Next</button>
       </div>
+
+      {exporting && (
+        <PdfExportModal larId={id} current="amp" live={{ amp: { ...amp, financialReporting: reporting, covenants } }} onClose={() => setExporting(false)} />
+      )}
     </Layout>
   );
 }

@@ -26,7 +26,15 @@ function deriveEnvironmentalGuidance(d = {}) {
     return { rule: 'Exempt', guidance: 'An environmental exemption applies; no further due diligence required.' };
   }
 
+  // An unanswered question is not a "No": say nothing until the answers that
+  // decide the rule have been given.
+  const prompt = { rule: null, guidance: 'Answer the questions above to determine the applicable guidance.' };
+  if (!d.secured_real_estate) return prompt;
+
   const securedRE = isYes(d.secured_real_estate);
+  if (!securedRE && !d.env_sensitive_naics) return prompt;
+  if (!securedRE && isYes(d.env_sensitive_naics) && !String(d.borrower_tce ?? '').trim()) return prompt;
+
   const newMoney = isYes(d.new_loan_or_renewal);
   const noNewMoney = isYes(d.existing_loan_no_new_money);
   const envSensitive = isYes(d.env_sensitive_naics);
@@ -56,7 +64,7 @@ function deriveEnvironmentalGuidance(d = {}) {
     return { rule: 7, guidance: 'Environmental Questionnaire.' };
   }
 
-  return { rule: null, guidance: 'Answer the questions above to determine the applicable guidance.' };
+  return prompt;
 }
 
 module.exports = { deriveEnvironmentalGuidance, ENV_REFERENCE };

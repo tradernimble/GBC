@@ -31,6 +31,21 @@ export default function AttachmentPanel({ larId, disabled }) {
     }
   };
 
+  // Downloads need the sign-in token, which a plain link would not send.
+  const download = async (file) => {
+    try {
+      const { data } = await attachmentApi.download(file.id);
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.file_name;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Unable to download the attachment');
+    }
+  };
+
   const remove = async (id) => {
     try {
       await attachmentApi.remove(id);
@@ -67,7 +82,7 @@ export default function AttachmentPanel({ larId, disabled }) {
             <tbody>
               {files.map((f) => (
                 <tr key={f.id}>
-                  <td><a href={attachmentApi.downloadUrl(f.id)} target="_blank" rel="noreferrer">{f.file_name}</a></td>
+                  <td><button type="button" className="link-btn" onClick={() => download(f)}>{f.file_name}</button></td>
                   <td>{f.uploaded_by_name}</td>
                   <td>{formatDisplayDate(f.created_at)}</td>
                   <td className="data-table__actions">

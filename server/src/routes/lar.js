@@ -123,6 +123,11 @@ router.post('/', authenticate, async (req, res) => {
   try {
     const d = req.body || {};
 
+    // A reference number is only issued once there is something to file it under.
+    if (!str(d.relationship_status) || !str(d.originating_bank)) {
+      return res.status(400).json({ error: 'Relationship Status and Originating Bank are required to create a request' });
+    }
+
     const lar = await prisma.$transaction(async (tx) => {
       const refNo = await generateRefNo(tx);
       return tx.larRequest.create({
@@ -285,17 +290,22 @@ router.put('/:id/loans', authenticate, async (req, res) => {
     const larId = req.params.id;
 
     const rows = await prisma.$transaction(async (tx) => {
-      // Cascades clear each loan's collateral and exceptions.
-      await tx.loan.deleteMany({ where: { larId } });
+      // Loans keep their id across saves so each one stays linked to its
+      // Loan Code Worksheet. Collateral and exceptions are replaced wholesale.
+      const existing = new Set(
+        (await tx.loan.findMany({ where: { larId }, select: { id: true } })).map(l => l.id)
+      );
+      const kept = list.map(l => l.id).filter(id => existing.has(id));
+      await tx.collateral.deleteMany({ where: { larId } });
       await tx.creditException.deleteMany({ where: { larId } });
+      await tx.loan.deleteMany({ where: { larId, id: { notIn: kept } } });
 
       for (let i = 0; i < list.length; i++) {
         const l = list[i];
         const total = money(l.total_loan_amount);
         const participation = money(l.less_participation);
 
-        await tx.loan.create({
-          data: {
+        const data = {
             larId,
             loanNumber: str(l.loan_number),
             loanRequest: str(l.loan_request),
@@ -340,6 +350,10 @@ router.put('/:id/loans', authenticate, async (req, res) => {
             noiSourceDate: str(l.noi_source_date),
             firstLienSfr: str(l.first_lien_sfr),
             capRate: str(l.cap_rate),
+            noiDate: date(l.noi_date),
+            additionalComments: str(l.additional_comments),
+            environmentalConcerns: str(l.environmental_concerns),
+            conditionsToClose: str(l.conditions_to_close),
             combinedLtv: num(l.combined_ltv),
             combinedLtc: num(l.combined_ltc),
             displayOrder: i,
@@ -378,8 +392,13 @@ router.put('/:id/loans', authenticate, async (req, res) => {
                 displayOrder: j,
               })),
             },
-          },
-        });
+        };
+
+        if (existing.has(l.id)) {
+          await tx.loan.update({ where: { id: l.id }, data });
+        } else {
+          await tx.loan.create({ data });
+        }
       }
 
       return tx.loan.findMany({
@@ -410,6 +429,7 @@ router.put('/:id/signatures', authenticate, async (req, res) => {
           where: { id: s.id, larId },
           data: {
             typedName: str(s.typed_name),
+            signature: str(s.signature),
             signatureDate: date(s.signature_date),
           },
         })

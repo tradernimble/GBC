@@ -6,21 +6,40 @@ import { Spinner, Alert, EmptyState } from '../components/common/Misc';
 import { RowField, SelectField, TextField } from '../components/common/Field';
 import { lcwApi, larApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
-import { exportGenericToPdf } from '../utils/pdf';
+import PdfExportModal from '../components/common/PdfExportModal';
+import { formatCurrency } from '../utils/format';
 
-function Worksheet({ worksheet, index, onSave, envReference }) {
+// The answers that decide which environmental rule applies.
+const ENV_FIELDS = [
+  'is_sba_loan', 'env_exemption_applies', 'loan_size', 'borrower_tce', 'new_loan_or_renewal',
+  'existing_loan_no_new_money', 'secured_real_estate', 'env_sensitive_naics', 'fuel_dispenser',
+];
+
+function Worksheet({ worksheet, index, onSave, envReference, currency }) {
   const [data, setData] = useState(worksheet);
-  const [guidance, setGuidance] = useState(null);
+  const [guidance, setGuidance] = useState(worksheet.environmental_guidance);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(index === 0);
 
   const set = (key, value) => setData((prev) => ({ ...prev, [key]: value }));
+  const money = (v) => formatCurrency(v, currency);
+
+  const answers = JSON.stringify(Object.fromEntries(ENV_FIELDS.map((k) => [k, data[k]])));
+  useEffect(() => {
+    let current = true;
+    // Short delay so typing an amount does not send a request per keystroke.
+    const timer = setTimeout(() => {
+      lcwApi.guidance(JSON.parse(answers))
+        .then((res) => { if (current) setGuidance(res.data); })
+        .catch(() => {});
+    }, 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [answers]);
 
   const save = async () => {
     setSaving(true);
     try {
-      const result = await onSave(data.id, data);
-      setGuidance(result?.environmentalGuidance || null);
+      await onSave(data.id, data);
     } finally {
       setSaving(false);
     }
@@ -45,18 +64,22 @@ function Worksheet({ worksheet, index, onSave, envReference }) {
               <RowField label="TCE Code (New Or Current)"><input value={data.tce_code || ''} readOnly disabled /></RowField>
               <RowField label="Loan Number (Current or New)"><input value={data.loan_number || ''} readOnly disabled /></RowField>
               <RowField label="TCE Relationship Name"><input value={data.tce_relationship_name || ''} readOnly disabled /></RowField>
-              <RowField label="Total Loan Amount"><input value={data.total_loan_amount || ''} readOnly disabled /></RowField>
+              <RowField label="Total Loan Amount"><input value={money(data.total_loan_amount)} readOnly disabled /></RowField>
               <RowField label="LOB / Branch"><input value={data.lob_branch || ''} readOnly disabled /></RowField>
               <RowField label="Relationship Review"><input value={data.relationship_review || ''} readOnly disabled /></RowField>
+              <RowField label="Relationship Review Date">
+                <input type="date" value={data.relationship_review_date?.slice(0, 10) || ''}
+                  onChange={(e) => set('relationship_review_date', e.target.value)} />
+              </RowField>
               <RowField label="Relationship Manager"><input value={data.relationship_manager || ''} readOnly disabled /></RowField>
               <RowField label="Proposed Risk Rating"><input value={data.proposed_risk_rating || ''} readOnly disabled /></RowField>
               <RowField label="SNC / Syndication / Participation"><input value={data.snc_syndication || ''} readOnly disabled /></RowField>
               <RowField label="Current Risk Rating"><input value={data.current_risk_rating || ''} readOnly disabled /></RowField>
               <RowField label="Serves As Annual Relationship Review"><input value={data.serves_as_annual_review || ''} readOnly disabled /></RowField>
               <RowField label="Next Annual Review Date"><input value={data.next_annual_review_date?.slice(0, 10) || ''} readOnly disabled /></RowField>
-              <RowField label="Total Exposure Principal"><input value={data.total_exposure_gbc_principal || ''} readOnly disabled /></RowField>
-              <RowField label="Initial Interest Reserve Amount"><input value={data.initial_interest_reserve_amount || ''} readOnly disabled /></RowField>
-              <RowField label="Total Exposure Commit"><input value={data.total_exposure_gbc_commit || ''} readOnly disabled /></RowField>
+              <RowField label="Total Exposure Principal"><input value={money(data.total_exposure_gbc_principal)} readOnly disabled /></RowField>
+              <RowField label="Initial Interest Reserve Amount"><input value={money(data.initial_interest_reserve_amount)} readOnly disabled /></RowField>
+              <RowField label="Total Exposure Commit"><input value={money(data.total_exposure_gbc_commit)} readOnly disabled /></RowField>
             </div>
 
             <div className="form-grid form-grid--2" style={{ marginTop: 12 }}>
@@ -67,8 +90,8 @@ function Worksheet({ worksheet, index, onSave, envReference }) {
                     {(worksheet.borrowers || []).map((b, i) => (
                       <tr key={i}>
                         <td>{b.borrower_name}</td>
-                        <td>{b.annual_revenue_past_year}</td>
-                        <td>{b.annual_revenue_2nd_year}</td>
+                        <td>{money(b.annual_revenue_past_year)}</td>
+                        <td>{money(b.annual_revenue_2nd_year)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -161,14 +184,16 @@ function Worksheet({ worksheet, index, onSave, envReference }) {
 
             <div className="btn-bar">
               <button type="button" className="btn" onClick={save} disabled={saving}>
-                {saving ? 'Saving…' : 'Save & Derive Guidance'}
+                {saving ? 'Saving…' : 'Save'}
               </button>
             </div>
           </Section>
 
           <Section title="Environmental Logic Reference" solid align="left">
             <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7, fontSize: 13 }}>
-              {envReference.map((line, i) => <li key={i}>{line}</li>)}
+              {envReference.map((line, i) => (
+                <li key={i} className={`env-rule${guidance?.rule === i + 1 ? ' is-active' : ''}`}>{line}</li>
+              ))}
             </ol>
           </Section>
         </div>
@@ -185,7 +210,7 @@ export default function LcwPage() {
   const [data, setData] = useState(null);
   const [refNo, setRefNo] = useState('');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -205,20 +230,6 @@ export default function LcwPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const generate = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await lcwApi.generate(id);
-      setSuccess('Worksheets generated from LAR Section 1.');
-      await load();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Unable to generate worksheets');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const saveWorksheet = async (worksheetId, payload) => {
     try {
       const { data: result } = await lcwApi.saveWorksheet(worksheetId, payload);
@@ -230,51 +241,21 @@ export default function LcwPage() {
     }
   };
 
-  const downloadPdf = () => {
-    exportGenericToPdf({
-      title: `Loan Code Worksheet (${refNo})`,
-      config,
-      sections: (data.worksheets || []).map((w, i) => ({
-        title: `Loan ${i + 1} — ${w.loan_number || ''}`,
-        rows: [
-          ['Originating Bank', w.originating_bank],
-          ['TCE Code', w.tce_code],
-          ['Loan Number', w.loan_number],
-          ['LOB / Branch', w.lob_branch],
-          ['Total Loan Amount', w.total_loan_amount],
-          ['Relationship Manager', w.relationship_manager],
-          ['Proposed Risk Rating', w.proposed_risk_rating],
-          ['Primary Collateral Type', w.primary_collateral_type],
-          ['Purpose Code', w.purpose_code],
-          ['Product Type', w.product_type],
-          ['Call Report Code', w.call_report_code],
-          ['Concentration Code', w.concentration_code],
-          ['NAICS', w.naics],
-          ['HVCRE', w.hvcre],
-        ],
-      })),
-    });
-  };
-
   if (loading) return <Layout><Spinner /></Layout>;
+  if (!data) return <Layout><Alert type="error">{error || 'Not found'}</Alert></Layout>;
 
   return (
     <Layout title={`Loan Code Worksheet (${refNo})`}>
       <Alert type="error" onClose={() => setError('')}>{error}</Alert>
       <Alert type="success" onClose={() => setSuccess('')}>{success}</Alert>
 
-      <div className="flex-between" style={{ marginBottom: 12 }}>
-        <span className="muted">
-          Worksheets are generated from LAR Section 1, one per loan. Regenerate after changing Section 1.
-        </span>
-        <button type="button" className="btn" onClick={generate} disabled={busy}>
-          {busy ? 'Generating…' : 'Generate from LAR'}
-        </button>
-      </div>
+      <p className="muted" style={{ marginTop: 0 }}>
+        One worksheet per loan on LAR Section 1, filled in from the saved request.
+      </p>
 
       {(data.worksheets || []).length === 0 ? (
         <EmptyState>
-          No worksheets yet. Add at least one loan in LAR Section 1, then choose “Generate from LAR”.
+          No loans yet. Add a loan in LAR Section 1 and save; its worksheet appears here.
         </EmptyState>
       ) : (
         data.worksheets.map((w, i) => (
@@ -284,16 +265,20 @@ export default function LcwPage() {
             index={i}
             onSave={saveWorksheet}
             envReference={data.envReference || []}
+            currency={config.currency_symbol || '$'}
           />
         ))
       )}
 
       <div className="btn-bar">
-        <button type="button" className="btn btn--secondary" onClick={downloadPdf}
-          disabled={(data.worksheets || []).length === 0}>PDF</button>
+        <button type="button" className="btn btn--secondary" onClick={() => setExporting(true)}>PDF</button>
         <button type="button" className="btn btn--ghost" onClick={() => navigate(`/lar/${id}/iaf`)}>Previous</button>
         <button type="button" className="btn" onClick={() => navigate('/dashboard')}>Dashboard</button>
       </div>
+
+      {exporting && (
+        <PdfExportModal larId={id} current="lcw" onClose={() => setExporting(false)} />
+      )}
     </Layout>
   );
 }
