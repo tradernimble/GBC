@@ -141,16 +141,22 @@ function Worksheet({ worksheet, index, onSave, envReference, currency }) {
               </RowField>
             </div>
 
-            {(worksheet.exceptions || []).length > 0 && (
-              <table className="data-table" style={{ marginTop: 12 }}>
-                <thead><tr><th>Exception Name</th><th>Exception Action</th></tr></thead>
-                <tbody>
-                  {worksheet.exceptions.map((e, i) => (
+            <table className="data-table" style={{ marginTop: 12 }}>
+              <thead><tr><th>Exception Name</th><th>Exception Action</th></tr></thead>
+              <tbody>
+                {(worksheet.exceptions || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={2} className="text-center muted">
+                      No tracked credit exceptions on this loan.
+                    </td>
+                  </tr>
+                ) : (
+                  worksheet.exceptions.map((e, i) => (
                     <tr key={i}><td>{e.exception_name}</td><td>{e.exception_action}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                  ))
+                )}
+              </tbody>
+            </table>
           </Section>
 
           <Section title="Environmental Due Diligence Guidance" solid align="left">

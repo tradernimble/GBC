@@ -1,6 +1,6 @@
 import { useState, useEffect, Fragment } from 'react';
 import Section from '../common/Section';
-import { Modal, Alert } from '../common/Misc';
+import { Modal, Alert, EmptyState } from '../common/Misc';
 import { workflowApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatDisplayDate } from '../../utils/format';
@@ -130,8 +130,13 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
         </div>
       </Section>
 
-      {history.length > 0 && (
-        <Section title="Approval History" align="left">
+      <Section title="Approval History" align="left">
+        {history.length === 0 ? (
+          <EmptyState>
+            Nothing yet. Submitting the request, and each approval or return after
+            that, is recorded here.
+          </EmptyState>
+        ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -155,8 +160,8 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
               </tbody>
             </table>
           </div>
-        </Section>
-      )}
+        )}
+      </Section>
 
       {action && (
         <Modal

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import Section from './Section';
-import { Alert } from './Misc';
+import { Alert, EmptyState } from './Misc';
 import { attachmentApi } from '../../services/api';
 import { formatDisplayDate } from '../../utils/format';
 
@@ -84,7 +84,9 @@ export default function AttachmentPanel({ larId, disabled }) {
           : 'Save the request first — a file is attached to the saved record.'}
       </div>
 
-      {files.length > 0 && (
+      {files.length === 0 ? (
+        <EmptyState>No files attached yet.</EmptyState>
+      ) : (
         <div className="table-wrap" style={{ marginTop: 12 }}>
           <table className="data-table">
             <thead>
