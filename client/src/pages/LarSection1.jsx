@@ -134,10 +134,9 @@ export default function LarSection1() {
   const save = async () => {
     setError('');
     setSuccess('');
-    if (isNew && (!lar.relationship_status || !lar.originating_bank)) {
-      setError('Choose a Relationship Status and an Originating Bank to create the request.');
-      return false;
-    }
+    // Whether there is enough to create a record is the server's rule, so it is
+    // not repeated here: an empty form comes back as a 400 and that message is
+    // shown like any other save error.
     setSaving(true);
     let createdId = null;
     try {
@@ -282,19 +281,17 @@ export default function LarSection1() {
         />
       ))}
 
-      {/* Just after the first save the record has not loaded yet. */}
-      {!isNew && lar.id && (
-        <>
-          <ApprovalPanel
-            lar={lar}
-            signatures={signatures}
-            onSignaturesChange={setSignatures}
-            onRefresh={load}
-            disabled={readOnly}
-          />
-          <AttachmentPanel larId={id} disabled={readOnly} />
-        </>
-      )}
+      {/* Always on the page, a new request included. Each panel needs a saved
+          record to act on, so it shows its own fields and says what is waiting
+          rather than vanishing. */}
+      <ApprovalPanel
+        lar={lar}
+        signatures={signatures}
+        onSignaturesChange={setSignatures}
+        onRefresh={load}
+        disabled={readOnly}
+      />
+      <AttachmentPanel larId={id} disabled={readOnly} />
 
       <div className="btn-bar">
         {!isNew && (

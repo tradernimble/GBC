@@ -20,6 +20,34 @@ const SIGNATURE_ROLES = [
   'Other Approval Authority',
 ];
 
+// Fields that count as "the user has entered something". Anything the form can
+// set belongs here; status and the audit columns do not, because they are set
+// by the server rather than typed.
+const CREATE_FIELDS = [
+  'relationship_status', 'originating_bank', 'relationship_manager_id', 'lob_branch',
+  'prepared_by', 'sponsor', 'business_type_occupation', 'tce_relationship_name',
+  'tce_relationship_code', 'total_credit_exposure_current', 'total_credit_exposure_proposed',
+  'ach_exposure_current', 'ach_exposure_proposed', 'approved_ach_relationship_name',
+  'serves_as_annual_review', 'parent_cis_number', 'parent_name', 'master_guidance_line',
+  'current_risk_rating', 'proposed_risk_rating', 'additional_comments',
+  'environmental_concerns', 'conditions_to_close',
+];
+
+/**
+ * True when at least one field carries a value the user could have typed.
+ * An empty string, null and a false checkbox are all "not filled": those are
+ * what an untouched form sends.
+ */
+function hasAnyValue(d = {}) {
+  return CREATE_FIELDS.some((key) => {
+    const v = d[key];
+    if (v === undefined || v === null) return false;
+    if (typeof v === 'string') return v.trim() !== '';
+    if (typeof v === 'boolean') return v;
+    return true;
+  });
+}
+
 router.get('/', authenticate, async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
@@ -123,9 +151,11 @@ router.post('/', authenticate, async (req, res) => {
   try {
     const d = req.body || {};
 
-    // A reference number is only issued once there is something to file it under.
-    if (!str(d.relationship_status) || !str(d.originating_bank)) {
-      return res.status(400).json({ error: 'Relationship Status and Originating Bank are required to create a request' });
+    // A reference number is only issued once there is something to file it
+    // under. Any one field is enough; only a completely empty form is refused,
+    // so a number is never spent on a page that was opened and abandoned.
+    if (!hasAnyValue(d)) {
+      return res.status(400).json({ error: 'Fill in at least one field before saving.' });
     }
 
     const lar = await prisma.$transaction(async (tx) => {

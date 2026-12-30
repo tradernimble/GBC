@@ -9,9 +9,13 @@ export default function AttachmentPanel({ larId, disabled }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // An unsaved request has no id: nothing to attach a file to, nothing to list.
+  const saved = Boolean(larId);
+
   const load = useCallback(() => {
+    if (!saved) { setFiles([]); return; }
     attachmentApi.list(larId).then(({ data }) => setFiles(data)).catch(() => {});
-  }, [larId]);
+  }, [saved, larId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -60,18 +64,25 @@ export default function AttachmentPanel({ larId, disabled }) {
       <Alert type="error" onClose={() => setError('')}>{error}</Alert>
 
       {!disabled && (
-        <label className="btn btn--secondary btn--sm" style={{ display: 'inline-block' }}>
+        <label
+          className={`btn btn--secondary btn--sm${saved ? '' : ' btn--disabled'}`}
+          style={{ display: 'inline-block' }}
+        >
           {busy ? 'Uploading…' : '📎 Attach file'}
           <input
             type="file"
             hidden
             onChange={upload}
             accept=".pdf,.xls,.xlsx,.doc,.docx"
-            disabled={busy}
+            disabled={busy || !saved}
           />
         </label>
       )}
-      <div className="field__hint" style={{ marginTop: 6 }}>PDF, Excel and Word files, up to 25 MB.</div>
+      <div className="field__hint" style={{ marginTop: 6 }}>
+        {saved
+          ? 'PDF, Excel and Word files, up to 25 MB.'
+          : 'Save the request first — a file is attached to the saved record.'}
+      </div>
 
       {files.length > 0 && (
         <div className="table-wrap" style={{ marginTop: 12 }}>

@@ -5,6 +5,18 @@ import { workflowApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatDisplayDate } from '../../utils/format';
 
+// The rows the server creates with every request. Used only to give the panel
+// its shape before the request has been saved and the real rows exist.
+const SIGNATURE_ROLES = [
+  'Underwriter',
+  'Relationship Manager',
+  'Line Of Business Leader',
+  'Senior Credit Officer',
+  'Director of Enterprise Risk',
+  'Chief Risk/Credit Officer',
+  'Other Approval Authority',
+];
+
 // Which role may act at each stage, mirroring the server's workflow service.
 const STAGE_APPROVERS = {
   'Submitted': ['Relationship Manager'],
@@ -20,9 +32,21 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // An unsaved request has no id, so there is no history to fetch.
+  const saved = Boolean(lar.id);
+
   useEffect(() => {
+    if (!saved) { setHistory([]); return; }
     workflowApi.getHistory(lar.id).then(({ data }) => setHistory(data)).catch(() => {});
-  }, [lar.id, lar.status]);
+  }, [saved, lar.id, lar.status]);
+
+  // Before the first save the real rows do not exist. Show the same seven
+  // roles, inert, so the section keeps its shape instead of standing empty.
+  const rows = signatures.length
+    ? signatures
+    : SIGNATURE_ROLES.map((role_title, i) => ({
+      id: `placeholder-${i}`, role_title, status: 'Pending', placeholder: true,
+    }));
 
   const canApprove = user?.role === 'Admin' ||
     (STAGE_APPROVERS[lar.status] || []).includes(user?.role);
@@ -52,8 +76,14 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
       <Section title="Loan Approval">
         <Alert type="error" onClose={() => setError('')}>{error}</Alert>
 
+        {!saved && (
+          <p className="muted" style={{ marginTop: 0 }}>
+            Save the request to sign it. Approval routing starts once it is submitted.
+          </p>
+        )}
+
         <div className="approval-grid">
-          {signatures.map((s) => (
+          {rows.map((s) => (
             <Fragment key={s.id}>
               <div className="approval-grid__label">{s.role_title}&rsquo;s Signature</div>
               <input
@@ -61,7 +91,7 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
                 aria-label={`${s.role_title} signature`}
                 value={s.signature || ''}
                 onChange={(e) => updateSignature(s.id, 'signature', e.target.value)}
-                disabled={disabled}
+                disabled={disabled || s.placeholder}
               />
               <div className="approval-grid__date">Date</div>
 
@@ -73,14 +103,14 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
                 aria-label={`${s.role_title} typed name`}
                 value={s.typed_name || ''}
                 onChange={(e) => updateSignature(s.id, 'typed_name', e.target.value)}
-                disabled={disabled}
+                disabled={disabled || s.placeholder}
               />
               <input
                 type="date"
                 aria-label={`${s.role_title} date`}
                 value={s.signature_date ? String(s.signature_date).slice(0, 10) : ''}
                 onChange={(e) => updateSignature(s.id, 'signature_date', e.target.value || null)}
-                disabled={disabled}
+                disabled={disabled || s.placeholder}
               />
             </Fragment>
           ))}
