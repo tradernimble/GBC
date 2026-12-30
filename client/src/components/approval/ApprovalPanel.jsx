@@ -78,7 +78,7 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
 
         {!saved && (
           <p className="muted" style={{ marginTop: 0 }}>
-            Save the request to sign it. Approval routing starts once it is submitted.
+            Signing opens once the request is filed. Approval routing starts when it is submitted.
           </p>
         )}
 

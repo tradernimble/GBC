@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
 import Section from '../components/common/Section';
@@ -37,6 +37,27 @@ const OTHER_INFO = ['additional_comments', 'environmental_concerns', 'conditions
 // An untouched blank loan is not saved, so it does not produce an empty worksheet.
 const hasContent = (loan) => Object.entries(loan).some(([, v]) =>
   (Array.isArray(v) ? v.length > 0 : v !== '' && v !== null && v !== undefined));
+
+// How long to wait after the last keystroke before filing a brand-new request.
+// Long enough that typing a word does not fire mid-word, short enough that the
+// number appears while the user is still looking at the first field.
+const DRAFT_DELAY_MS = 800;
+
+// Everything on the page that counts as "the user has entered something",
+// mirroring the server's own rule for issuing a reference number.
+const formHasContent = (lar, borrowers, guarantors, loans) => {
+  const typed = Object.entries(lar || {}).some(([k, v]) => {
+    if (k === 'status') return false;            // set by us, not the user
+    if (v === undefined || v === null) return false;
+    if (typeof v === 'string') return v.trim() !== '';
+    if (typeof v === 'boolean') return v;
+    return true;
+  });
+  return typed
+    || borrowers.some(b => b.borrower_name)
+    || guarantors.some(g => g.guarantor_name)
+    || loans.some(hasContent);
+};
 
 export default function LarSection1() {
   const { id } = useParams();
@@ -87,10 +108,22 @@ export default function LarSection1() {
     }
   }, [id]);
 
-  // A new request exists only on screen until it is first saved; that is when
-  // it is given a LAR number.
+  // Set while the draft is being filed, so two changes in quick succession
+  // cannot create two records.
+  const filing = useRef(false);
+  // The id we have just created and already hold in state. Seeing it here
+  // means there is nothing to read back, and reading it back would throw away
+  // whatever has been typed since.
+  const justFiled = useRef(null);
+
   useEffect(() => {
     if (!isNew) {
+      if (justFiled.current === id) {
+        justFiled.current = null;
+        filing.current = false;
+        setLoading(false);
+        return;
+      }
       load();
       return;
     }
@@ -103,7 +136,44 @@ export default function LarSection1() {
       .then(({ data }) => setManagers(data))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [isNew, load]);
+  }, [isNew, id, load]);
+
+  /*
+   * File the request as soon as anything is entered, rather than waiting for
+   * Save. The number appears while the user is still filling the first field,
+   * and an abandoned blank page costs nothing because an empty form never
+   * reaches this point.
+   *
+   * What was typed stays on screen: the created record is merged into state
+   * and the reload is skipped, so keystrokes during the request are not lost.
+   */
+  useEffect(() => {
+    if (!isNew || loading || filing.current) return;
+    if (!formHasContent(lar, borrowers, guarantors, loans)) return;
+
+    const timer = setTimeout(async () => {
+      if (filing.current) return;
+      filing.current = true;
+      try {
+        const { data } = await larApi.create({
+          ...lar,
+          borrowers: borrowers.filter(b => b.borrower_name),
+          guarantors: guarantors.filter(g => g.guarantor_name),
+          loans: loans.filter(hasContent),
+        });
+        justFiled.current = data.id;
+        setLar(prev => ({ ...prev, id: data.id, ref_no: data.ref_no, status: data.status }));
+        setSignatures(data.signatures || []);
+        setSuccess(`Draft ${data.ref_no} created. Keep going, then Save.`);
+        navigate(`/lar/${data.id}`, { replace: true });
+      } catch (err) {
+        filing.current = false;
+        setError(err.response?.data?.error || 'Unable to start the request');
+      }
+    }, DRAFT_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [isNew, loading, lar, borrowers, guarantors, loans, navigate]);
 
   const setField = (key, value) => setLar((prev) => ({ ...prev, [key]: value }));
 
@@ -202,7 +272,7 @@ export default function LarSection1() {
 
       <div className="flex-between" style={{ marginBottom: 12 }}>
         <div className="flex gap-2" style={{ alignItems: 'center' }}>
-          <strong>{lar.ref_no || 'The LAR number is assigned when you first save.'}</strong>
+          <strong>{lar.ref_no || 'The LAR number is assigned as soon as you enter something.'}</strong>
           <StatusPill status={lar.status} />
         </div>
         {readOnly && <span className="muted">Approved requests are read-only.</span>}
@@ -307,7 +377,7 @@ export default function LarSection1() {
         {/* Shown from the start, disabled until there is a record to act on,
             so the button bar does not change shape on the first save. */}
         <button type="button" className="btn btn--secondary" disabled={isNew}
-          title={isNew ? 'Save the request first' : undefined}
+          title={isNew ? 'Enter something first — the request is filed automatically' : undefined}
           onClick={() => setExporting(true)}>
           Download PDF
         </button>
@@ -323,7 +393,7 @@ export default function LarSection1() {
           </button>
         )}
         <button type="button" className="btn" disabled={isNew}
-          title={isNew ? 'Save the request first' : undefined}
+          title={isNew ? 'Enter something first — the request is filed automatically' : undefined}
           onClick={() => navigate(`/lar/${id}/amp`)}>Next</button>
       </div>
 

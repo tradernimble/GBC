@@ -81,7 +81,7 @@ export default function AttachmentPanel({ larId, disabled }) {
       <div className="field__hint" style={{ marginTop: 6 }}>
         {saved
           ? 'PDF, Excel and Word files, up to 25 MB.'
-          : 'Save the request first — a file is attached to the saved record.'}
+          : 'Enter something above first — a file is attached to the filed request.'}
       </div>
 
       {files.length === 0 ? (

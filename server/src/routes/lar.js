@@ -202,10 +202,16 @@ router.post('/', authenticate, async (req, res) => {
             create: SIGNATURE_ROLES.map((roleTitle, i) => ({ roleTitle, displayOrder: i })),
           },
         },
+        // Returned with the record so the caller does not have to read it back
+        // just to show the signature rows it has only now brought into being.
+        include: { signatures: { orderBy: { displayOrder: 'asc' } } },
       });
     });
 
-    res.status(201).json(larToApi(lar));
+    res.status(201).json({
+      ...larToApi(lar),
+      signatures: lar.signatures.map(signatureToApi),
+    });
   } catch (err) {
     console.error('Create LAR error:', err);
     res.status(500).json({ error: 'Internal server error' });
