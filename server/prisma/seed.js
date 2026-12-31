@@ -15,43 +15,11 @@ const ROLES = [
   { name: 'Chief Risk Officer', description: 'Chief risk / credit officer', permissions: ['lar:view', 'lar:approve_cro'] },
 ];
 
-const DROPDOWNS = {
-  RelationshipStatus: ['New Relationship', 'Existing Relationship, New Customer', 'Existing Customer'],
-  OriginatingBank: ['Georgia Primary Bank', 'Georgia Banking Company', 'Tandem Bank'],
-  EntityType: ['Corporation', 'LLC', 'LP', 'LLLP', 'Partnership', 'Sole Proprietor', 'Trust', 'Individual'],
-  OFACAlert: ['Match', 'No Match', 'N/A - Non-Record'],
-  GuaranteeType: ['Unlimited', 'Limited', 'Specific'],
-  LoanRequest: ['New Loan', 'Renewal', 'Modification', 'Increase'],
-  LoanType: ['Term - Interest Only', 'Term - P&I', 'Revolving Line of Credit', 'Letter of Credit', 'Construction'],
-  RiskRating: ['1-Exceptional', '2-Strong', '3-Good', '4-Satisfactory', '5-Watch', '6-Spec Mention', '7-Substandard', '8-Doubtful', '9-Loss'],
-  ValuationType: ['Appraised Value As Is', 'Book Value', 'Cost', 'Estimate', 'Market Value'],
-  CollateralType: ['Automobile', 'Aircraft', 'Assignment of Lease', 'Bonds-Corporate', 'Cash/CD', 'Equipment', 'Inventory', 'Real Estate - Commercial', 'Real Estate - Residential'],
-  ExceptionName: ['B01-LTV Margining', 'B02-Collateral', 'B03-Financial Reporting', 'B04-Maturity', 'B05-Guarantor'],
-  ExceptionAction: ['Add', 'Maintain', 'Remove'],
-  FixedOrFloating: ['Fixed', 'Floating'],
-  InterestReserve: ['Yes - Bank Funded', 'Yes - Borrower Funded', 'No'],
-  LOBBranch: ['Retail - BUCKHEAD FINANCIAL CNTR', 'Retail - SUGARLOAF', 'Commercial', 'Community & Small Business Banking'],
-  SNCParticipation: ['Yes', 'No'],
-  KeyFinancialMetric: ['NOI Actual', 'Standalone DSC', 'Global DSC'],
-  EmployeeRegO: ['Employee', 'Reg O', 'Non-Bank Executive', 'None'],
-  LoanDescription: ['Real Estate Secured: 1-4 Family Construction', 'Real Estate Secured: Commercial', 'Commercial & Industrial', 'Consumer'],
-  NOISource: ['CPA Prepared', 'Company Prepared', 'Rent Roll'],
-  AMPFinancialType: ['Interim Financials', 'Year-end Financials', 'Corporate Tax Returns', 'Personal Financials', 'Personal Tax Returns', 'Borrowing Base Certificate', 'AR Aging Report', 'Inventory Report', 'Compliance Certificate', 'Rent Roll', 'Contingent Debt Schedule', 'Other'],
-  AMPFrequency: ['Monthly', 'Quarterly', 'Semi-Annually', 'Annually'],
-  AMPQuality: ['A', 'B', 'C', 'G'],
-  AMPPeriodEnd: ['FQE', 'FYE', 'Days of Filing', 'Last in File'],
-  CovenantType: ['Leverage', 'Coverage', 'Liquidity', 'Other'],
-  ProductType: ['Commercial Loan', 'Consumer Loan', 'Mortgage', 'Line of Credit'],
-  PurposeCode: ['Debt Restructuring', 'Working Capital', 'Acquisition', 'Expansion', 'Refinance'],
-  // Starter values taken from the legacy screens; maintain them in Settings.
-  CallReportType: ['1A1-RE: 1-4 Family Construction', '1A2-RE: Other Construction & Land', '4A-Commercial & Industrial'],
-  ConcentrationCode: ['Automotive Repair (44)'],
-  NAICS: ['111140-Wheat Farming'],
-  EnvQuestion: ['Que-1'],
-  BankVendor: ['Appraiser', 'No'],
-  InterestRateIndex: ['Available Floating Rate', 'Prime', 'SOFR'],
-  ClosingRequirement: ['Executed Loan Documents', 'Proof of Insurance', 'Title Policy', 'Appraisal Received', 'Entity Documents'],
-};
+// Dropdown values live in data/dropdowns.json, built from the bank's LAR
+// template ("Code List" sheet). Edit that file to change what a fresh install
+// starts with; an existing install is brought in line with
+// `node prisma/sync-dropdowns.js`.
+const DROPDOWNS = require('./data/dropdowns.json');
 
 const TENANT_CONFIG = [
   { key: 'app_name', value: 'Loan Approval Request', description: 'Application title shown in the header' },

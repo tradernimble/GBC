@@ -13,10 +13,10 @@ import PdfExportModal from '../components/common/PdfExportModal';
 
 const REPORTING_COLUMNS = [
   { key: 'financial', label: 'Financial', type: 'select', listName: 'AMPFinancialType', placeholder: 'Find items' },
-  { key: 'for_field', label: 'For', type: 'text', placeholder: 'For' },
+  { key: 'for_field', label: 'For', type: 'select', listName: 'AMPFor', placeholder: 'Find items' },
   { key: 'quality', label: 'Quality', type: 'select', listName: 'AMPQuality', placeholder: 'Find items' },
   { key: 'frequency', label: 'Frequency', type: 'select', listName: 'AMPFrequency', placeholder: 'Find items' },
-  { key: 'days', label: 'Days', type: 'text', placeholder: 'Days', width: 90 },
+  { key: 'days', label: 'Days', type: 'select', listName: 'AMPDays', placeholder: 'Find items', width: 110 },
   { key: 'period_end', label: 'Period End', type: 'select', listName: 'AMPPeriodEnd', placeholder: 'Find items' },
   { key: 'last_in_file', label: 'Last In File', type: 'date' },
   { key: 'next_owe_date', label: 'Next Owe Date', type: 'date' },

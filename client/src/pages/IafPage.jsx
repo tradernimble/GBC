@@ -152,7 +152,7 @@ export default function IafPage() {
             onChange={(v) => setField('original_lar_date', v)} />
           <DateField label="Original LAR Approval Date" value={iaf.original_lar_approval_date}
             onChange={(v) => setField('original_lar_approval_date', v)} />
-          <SelectField label="BEFD Borrower" options={['Yes', 'No']}
+          <SelectField label="BEFD Borrower" listName="BEFD"
             value={iaf.befd_borrower} onChange={(v) => setField('befd_borrower', v)} />
         </div>
       </Section>

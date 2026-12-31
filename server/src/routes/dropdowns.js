@@ -88,6 +88,59 @@ router.post('/', authenticate, authorize('Admin'), async (req, res) => {
   }
 });
 
+// Add many values at once, e.g. a column pasted from Excel. Values already in
+// the list are skipped (a disabled one is switched back on), so pasting the
+// same column twice is harmless. New values go after the existing ones.
+const MAX_BULK = 5000;
+
+router.post('/bulk', authenticate, authorize('Admin'), async (req, res) => {
+  try {
+    const listName = String(req.body.listName || '').trim();
+    const values = [...new Set(
+      (Array.isArray(req.body.values) ? req.body.values : [])
+        .map((v) => String(v ?? '').trim())
+        .filter(Boolean)
+    )];
+    if (!listName || values.length === 0) {
+      return res.status(400).json({ error: 'Choose a list and enter at least one value' });
+    }
+    if (values.length > MAX_BULK) {
+      return res.status(400).json({ error: `At most ${MAX_BULK} values at a time` });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.dropdownList.findMany({ where: { listName } });
+      const byValue = new Map(existing.map((row) => [row.value, row]));
+      let order = existing.reduce((max, row) => Math.max(max, row.displayOrder), -1) + 1;
+
+      const fresh = values.filter((v) => !byValue.has(v));
+      const reEnable = values.filter((v) => byValue.has(v) && !byValue.get(v).isActive);
+
+      if (fresh.length) {
+        await tx.dropdownList.createMany({
+          data: fresh.map((value) => ({ listName, value, displayOrder: order++ })),
+        });
+      }
+      if (reEnable.length) {
+        await tx.dropdownList.updateMany({
+          where: { listName, value: { in: reEnable } },
+          data: { isActive: true },
+        });
+      }
+      return {
+        added: fresh.length,
+        enabled: reEnable.length,
+        skipped: values.length - fresh.length - reEnable.length,
+      };
+    }, { timeout: 60000 });
+
+    res.status(201).json(result);
+  } catch (err) {
+    console.error('Bulk add dropdown error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 router.put('/:id', authenticate, authorize('Admin'), async (req, res) => {
   try {
     const { value, isActive, displayOrder } = req.body;

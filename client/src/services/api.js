@@ -40,6 +40,8 @@ export const dropdownApi = {
   getList: (listName) => api.get('/dropdowns', { params: { listName, includeInactive: true } }),
   getListNames: () => api.get('/dropdowns/lists'),
   create: (data) => api.post('/dropdowns', data),
+  // { listName, values: [...] } — several values in one go, e.g. pasted from Excel.
+  bulkCreate: (data) => api.post('/dropdowns/bulk', data),
   update: (id, data) => api.put(`/dropdowns/${id}`, data),
 };
 

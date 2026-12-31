@@ -147,7 +147,7 @@ export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, ca
         {row('Leveraged Loan', select('leveraged_loan', YES_NO))}
         {row('ESOP Loan', select('esop_loan', YES_NO))}
         {row('Spread', input('spread', { placeholder: 'Enter text' }))}
-        {row('BEFD Borrower', select('befd_borrower', YES_NO))}
+        {row('BEFD Borrower', select('befd_borrower', 'BEFD'))}
         {row('Purpose Code', select('purpose_code', 'PurposeCode'))}
         {row('Appraiser', input('appraiser'))}
       </div>

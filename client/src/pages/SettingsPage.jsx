@@ -2,10 +2,11 @@ import { useEffect, useState, useCallback } from 'react';
 import Layout from '../components/layout/Layout';
 import Section from '../components/common/Section';
 import { Spinner, Alert, Modal } from '../components/common/Misc';
-import { TextField, SelectField, Field } from '../components/common/Field';
+import { TextField, SelectField, TextArea, Field } from '../components/common/Field';
 import { useConfig } from '../context/ConfigContext';
 import { useDropdowns } from '../context/DropdownContext';
 import { dropdownApi } from '../services/api';
+import { dropdownLabel } from '../utils/dropdownLabels';
 
 // The branding fields a bank can set when the product is deployed for them.
 const BRAND_FIELDS = [
@@ -137,8 +138,10 @@ function DropdownTab() {
   const [listNames, setListNames] = useState([]);
   const [selectedList, setSelectedList] = useState('');
   const [rows, setRows] = useState([]);
-  const [newValue, setNewValue] = useState('');
+  const [newValues, setNewValues] = useState('');
   const [newListName, setNewListName] = useState('');
+  const [search, setSearch] = useState('');
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -160,23 +163,32 @@ function DropdownTab() {
   useEffect(() => { loadNames(); }, [loadNames]);
   useEffect(() => { loadRows(); }, [loadRows]);
 
-  const addValue = async () => {
+  // One value per line, so a column copied from Excel can be pasted as is.
+  const pastedValues = newValues.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+
+  const addValues = async () => {
     const listName = newListName.trim() || selectedList;
-    if (!listName || !newValue.trim()) {
-      setError('Choose a list and enter a value');
+    if (!listName || pastedValues.length === 0) {
+      setError('Choose a list and enter at least one value');
       return;
     }
+    setAdding(true);
     try {
-      await dropdownApi.create({ listName, value: newValue.trim(), displayOrder: rows.length });
-      setNewValue('');
+      const { data } = await dropdownApi.bulkCreate({ listName, values: pastedValues });
+      setNewValues('');
       setNewListName('');
-      setSuccess('Value added.');
+      const parts = [`${data.added} added`];
+      if (data.enabled) parts.push(`${data.enabled} switched back on`);
+      if (data.skipped) parts.push(`${data.skipped} already in the list`);
+      setSuccess(`${dropdownLabel(listName)}: ${parts.join(', ')}.`);
       setError('');
       await loadNames();
       if (listName === selectedList) await loadRows(); else setSelectedList(listName);
       reload();
     } catch (err) {
-      setError(err.response?.data?.error || 'Unable to add the value');
+      setError(err.response?.data?.error || 'Unable to add the values');
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -204,6 +216,13 @@ function DropdownTab() {
 
   if (loading) return <Spinner />;
 
+  const listOptions = listNames
+    .map(name => ({ value: name, label: dropdownLabel(name) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const term = search.trim().toLowerCase();
+  const visibleRows = term ? rows.filter(r => r.value.toLowerCase().includes(term)) : rows;
+  const activeCount = rows.filter(r => r.is_active).length;
+
   return (
     <>
       <Alert type="error" onClose={() => setError('')}>{error}</Alert>
@@ -213,19 +232,14 @@ function DropdownTab() {
         <p className="muted" style={{ marginTop: 0 }}>
           Values cannot be deleted. Disable one to remove it from the dropdowns; records that already use it keep it.
         </p>
-        <div className="form-grid form-grid--3" style={{ alignItems: 'end' }}>
+        <div className="form-grid form-grid--2">
           <SelectField
-            label="List Name"
-            options={listNames}
+            label="Dropdown"
+            options={listOptions}
             value={selectedList}
-            onChange={setSelectedList}
-            placeholder="Select a list…"
-          />
-          <TextField
-            label="New Value"
-            value={newValue}
-            onChange={setNewValue}
-            placeholder="Enter text"
+            onChange={(v) => { setSelectedList(v); setSearch(''); }}
+            placeholder="Select a dropdown…"
+            hint={selectedList ? `${activeCount} active of ${rows.length} values` : undefined}
           />
           <TextField
             label="Or create a new list"
@@ -234,30 +248,49 @@ function DropdownTab() {
             placeholder="New list name (optional)"
           />
         </div>
+        <div style={{ marginTop: 14 }}>
+        <TextArea
+          label="New values — one per line"
+          rows={5}
+          value={newValues}
+          onChange={setNewValues}
+          placeholder={'Type one value per line, or paste a column copied from Excel.\nValues already in the list are skipped.'}
+        />
+        </div>
         <div className="btn-bar">
-          <button type="button" className="btn" onClick={addValue}>Add Value</button>
+          <button type="button" className="btn" onClick={addValues} disabled={adding || pastedValues.length === 0}>
+            {adding ? 'Adding…'
+              : pastedValues.length > 1 ? `Add ${pastedValues.length} Values` : 'Add Value'}
+          </button>
         </div>
       </Section>
+
+      <div className="form-grid form-grid--2" style={{ marginBottom: 12 }}>
+        <TextField
+          label={`Search ${dropdownLabel(selectedList)}`}
+          value={search}
+          onChange={setSearch}
+          placeholder="Type to filter the values below"
+        />
+      </div>
 
       <div className="table-wrap">
         <table className="data-table">
           <thead>
             <tr>
-              <th style={{ width: 70 }}>Id</th>
-              <th>Name</th>
+              <th>Value</th>
               <th style={{ width: 90 }}>Active</th>
               <th style={{ width: 160 }}>Action</th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && (
-              <tr><td colSpan={4} className="text-center muted" style={{ padding: 28 }}>
-                No values in this list yet.
+            {visibleRows.length === 0 && (
+              <tr><td colSpan={3} className="text-center muted" style={{ padding: 28 }}>
+                {term ? 'No values match the search.' : 'No values in this list yet.'}
               </td></tr>
             )}
-            {rows.map(row => (
+            {visibleRows.map(row => (
               <tr key={row.id}>
-                <td>{row.id}</td>
                 <td>{row.value}</td>
                 <td>{row.is_active ? 'Yes' : 'No'}</td>
                 <td className="data-table__actions">

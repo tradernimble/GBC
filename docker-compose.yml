@@ -73,6 +73,7 @@ services:
     volumes:
       - ./client/src:/app/src
       - ./client/index.html:/app/index.html
+      - ./client/public:/app/public
     depends_on:
       - server
 
