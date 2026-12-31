@@ -40,7 +40,8 @@ async function syncWorksheets(larId) {
     const rmName = lar.relationshipManager
       ? `${lar.relationshipManager.firstName} ${lar.relationshipManager.lastName}`
       : null;
-    const reviewFlag = lar.servesAsAnnualReview ? 'YES' : 'NO';
+    // Left blank when the question was not answered on the LAR.
+    const reviewFlag = lar.servesAsAnnualReview == null ? null : lar.servesAsAnnualReview ? 'YES' : 'NO';
 
     const unclaimed = await tx.lcwRecord.findMany({ where: { larId }, orderBy: { createdAt: 'asc' } });
     const claim = (test) => {

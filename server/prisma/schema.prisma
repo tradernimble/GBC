@@ -112,7 +112,7 @@ model LarRequest {
   achExposureCurrent          Decimal   @default(0) @map("ach_exposure_current") @db.Decimal(18, 2)
   achExposureProposed         Decimal   @default(0) @map("ach_exposure_proposed") @db.Decimal(18, 2)
   approvedAchRelationshipName String?   @map("approved_ach_relationship_name")
-  servesAsAnnualReview        Boolean   @default(false) @map("serves_as_annual_review")
+  servesAsAnnualReview        Boolean?  @map("serves_as_annual_review")
   parentCisNumber             String?   @map("parent_cis_number")
   parentName                  String?   @map("parent_name")
   masterGuidanceLine          String?   @map("master_guidance_line")

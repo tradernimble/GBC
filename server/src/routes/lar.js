@@ -2,7 +2,7 @@ const express = require('express');
 const { prisma } = require('../config/prisma');
 const { authenticate } = require('../middleware/auth');
 const { generateRefNo } = require('../utils/refGenerator');
-const { num, money, date, str, bool } = require('../utils/coerce');
+const { num, money, date, str, optionalBool } = require('../utils/coerce');
 const {
   larToApi, borrowerToApi, guarantorToApi, loanToApi,
   signatureToApi, attachmentToApi,
@@ -40,15 +40,14 @@ const CHILD_LISTS = ['borrowers', 'guarantors', 'loans'];
 
 /**
  * True when the form carries anything the user could have typed, anywhere on
- * the page. An empty string, null and an unticked checkbox are all "not
- * filled": those are what an untouched form sends.
+ * the page. An empty string and null are "not filled": those are what an
+ * untouched form sends. A false is filled, because answering "No" is an answer.
  */
 function hasAnyValue(d = {}) {
   const fieldFilled = CREATE_FIELDS.some((key) => {
     const v = d[key];
     if (v === undefined || v === null) return false;
     if (typeof v === 'string') return v.trim() !== '';
-    if (typeof v === 'boolean') return v;
     return true;
   });
   if (fieldFilled) return true;
@@ -211,7 +210,7 @@ router.post('/', authenticate, async (req, res) => {
           achExposureCurrent: money(d.ach_exposure_current),
           achExposureProposed: money(d.ach_exposure_proposed),
           approvedAchRelationshipName: str(d.approved_ach_relationship_name),
-          servesAsAnnualReview: bool(d.serves_as_annual_review),
+          servesAsAnnualReview: optionalBool(d.serves_as_annual_review),
           parentCisNumber: str(d.parent_cis_number),
           parentName: str(d.parent_name),
           masterGuidanceLine: str(d.master_guidance_line),
@@ -266,7 +265,7 @@ router.put('/:id', authenticate, async (req, res) => {
         achExposureCurrent: money(d.ach_exposure_current),
         achExposureProposed: money(d.ach_exposure_proposed),
         approvedAchRelationshipName: str(d.approved_ach_relationship_name),
-        servesAsAnnualReview: bool(d.serves_as_annual_review),
+        servesAsAnnualReview: optionalBool(d.serves_as_annual_review),
         parentCisNumber: str(d.parent_cis_number),
         parentName: str(d.parent_name),
         masterGuidanceLine: str(d.master_guidance_line),

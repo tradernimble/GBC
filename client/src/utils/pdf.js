@@ -97,7 +97,7 @@ const RENDERERS = {
       ['ACH Exposure (Current)', money(lar.ach_exposure_current)],
       ['ACH Exposure (Proposed)', money(lar.ach_exposure_proposed)],
       ['Approved ACH Relationship Name', lar.approved_ach_relationship_name],
-      ['Serves as Annual Review', lar.serves_as_annual_review ? 'Yes' : 'No'],
+      ['Serves as Annual Review', lar.serves_as_annual_review == null ? '' : lar.serves_as_annual_review ? 'Yes' : 'No'],
       ['Status', lar.status],
     ]);
     out.grid('Borrower Information',

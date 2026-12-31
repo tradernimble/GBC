@@ -30,4 +30,11 @@ function bool(value) {
   return false;
 }
 
-module.exports = { num, money, date, str, bool };
+// For a Yes/No question that may be left unanswered: null means "not
+// answered", so it is never mistaken for a deliberate No.
+function optionalBool(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  return bool(value);
+}
+
+module.exports = { num, money, date, str, bool, optionalBool };

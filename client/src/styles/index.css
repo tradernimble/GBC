@@ -228,6 +228,11 @@ a { color: var(--primary); }
   gap: 12px 20px;
 }
 
+/* A message straight under a block of fields, such as the LCW guidance. */
+.form-grid + .alert {
+  margin-top: 16px;
+}
+
 .form-grid--2 { grid-template-columns: repeat(2, 1fr); }
 .form-grid--3 { grid-template-columns: repeat(3, 1fr); }
 .form-grid--4 { grid-template-columns: repeat(4, 1fr); }

@@ -76,7 +76,7 @@ function Worksheet({ worksheet, index, onSave, envReference }) {
               <RowField label="SNC / Syndication / Participation"><input value={data.snc_syndication || ''} readOnly disabled /></RowField>
               <RowField label="Current Risk Rating"><input value={data.current_risk_rating || ''} readOnly disabled /></RowField>
               <RowField label="Serves As Annual Relationship Review"><input value={data.serves_as_annual_review || ''} readOnly disabled /></RowField>
-              <RowField label="Next Annual Review Date"><input value={data.next_annual_review_date?.slice(0, 10) || ''} readOnly disabled /></RowField>
+              <RowField label="Next Annual Review Date"><input type="date" value={data.next_annual_review_date?.slice(0, 10) || ''} readOnly disabled /></RowField>
               <RowField label="Total Exposure Principal ($)"><input value={money(data.total_exposure_gbc_principal)} readOnly disabled /></RowField>
               <RowField label="Initial Interest Reserve Amount ($)"><input value={money(data.initial_interest_reserve_amount)} readOnly disabled /></RowField>
               <RowField label="Total Exposure Commit ($)"><input value={money(data.total_exposure_gbc_commit)} readOnly disabled /></RowField>
