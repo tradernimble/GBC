@@ -44,8 +44,8 @@ sudo usermod -aG docker "$USER"      # log out and back in for this to apply
 ## 3. Clone and configure
 
 ```bash
-git clone https://github.com/Anzilna/BLR-Bank-Loan-Request.git
-cd BLR-Bank-Loan-Request
+git clone https://github.com/tradernimble/GBC.git
+cd GBC
 cp .env.example .env
 ```
 
