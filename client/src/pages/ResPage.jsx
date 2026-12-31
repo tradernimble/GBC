@@ -7,7 +7,7 @@ import { RowField } from '../components/common/Field';
 import { Spinner, Alert } from '../components/common/Misc';
 import { resApi, larApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
-import { formatCurrency, sum } from '../utils/format';
+import { formatAmount, sum } from '../utils/format';
 import PdfExportModal from '../components/common/PdfExportModal';
 
 const EXPOSURE_COLUMNS = [
@@ -22,10 +22,10 @@ const EXPOSURE_COLUMNS = [
   { key: 'product', label: 'Product', type: 'text' },
   { key: 'proposed_risk_rating', label: 'Proposed Risk Rating', type: 'text' },
   { key: 'interest_rate', label: 'Interest Rate', type: 'number' },
-  { key: 'gbc_loan_amount', label: 'Loan Amount', type: 'currency' },
-  { key: 'gbc_commit', label: 'Commit', type: 'currency' },
-  { key: 'gbc_principal', label: 'Principal', type: 'currency' },
-  { key: 'gbc_available', label: 'Available', type: 'currency' },
+  { key: 'gbc_loan_amount', label: 'Loan Amount ($)', type: 'currency' },
+  { key: 'gbc_commit', label: 'Commit ($)', type: 'currency' },
+  { key: 'gbc_principal', label: 'Principal ($)', type: 'currency' },
+  { key: 'gbc_available', label: 'Available ($)', type: 'currency' },
   { key: 'set_tce_code', label: 'Set TCE Code', type: 'text' },
   { key: 'set_tce_relation', label: 'Set TCE Relation', type: 'text' },
 ];
@@ -34,7 +34,7 @@ const DEPOSIT_COLUMNS = [
   { key: 'borrower_number', label: 'Borrower #', type: 'text', placeholder: 'Enter text' },
   { key: 'account_number', label: 'Account #', type: 'text', placeholder: 'Enter text' },
   { key: 'account_category', label: 'Account Type', type: 'text', placeholder: 'Enter text' },
-  { key: 'avg_balance', label: 'Avg Balance', type: 'currency' },
+  { key: 'avg_balance', label: 'Avg Balance ($)', type: 'currency' },
 ];
 
 export default function ResPage() {
@@ -52,13 +52,16 @@ export default function ResPage() {
   const [success, setSuccess] = useState('');
   const [exporting, setExporting] = useState(false);
 
-  const cur = config.currency_symbol || '$';
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [resRes, larRes] = await Promise.all([resApi.get(id), larApi.get(id)]);
-      setLoanExposure(resRes.data.loanExposure);
+      // Nothing saved yet: start from the borrowers and loans on LAR Section 1.
+      // Once rows exist they are left as they are, so edits and Excel imports
+      // are never overwritten. Either way nothing is written until Save.
+      const saved = resRes.data.loanExposure;
+      setLoanExposure(saved.length ? saved : (await resApi.populate(id)).data.loanExposure);
       setInterestBearing(resRes.data.interestBearing.length ? resRes.data.interestBearing : [{}]);
       setNonInterestBearing(resRes.data.nonInterestBearing.length ? resRes.data.nonInterestBearing : [{}]);
       setRefNo(larRes.data.ref_no);
@@ -90,17 +93,6 @@ export default function ResPage() {
 
   const totalCommit = sum(loanExposure, 'gbc_commit');
   const totalPrincipal = sum(loanExposure, 'gbc_principal');
-
-  const populate = async () => {
-    setError('');
-    try {
-      const { data } = await resApi.populate(id);
-      setLoanExposure(data.loanExposure);
-      setSuccess('Populated from LAR Section 1. Review and complete the remaining columns.');
-    } catch (err) {
-      setError(err.response?.data?.error || 'Unable to populate');
-    }
-  };
 
   const importFile = async (e) => {
     const file = e.target.files?.[0];
@@ -163,7 +155,6 @@ export default function ResPage() {
               <input type="file" hidden accept=".xlsx,.csv" onChange={importFile} />
             </label>
             <button type="button" className="btn btn--sm btn--secondary" onClick={downloadTemplate}>Excel Template</button>
-            <button type="button" className="btn btn--sm btn--secondary" onClick={populate}>Populate from LAR</button>
           </span>
         }
       >
@@ -176,33 +167,35 @@ export default function ResPage() {
           addLabel="Add Exposure Row"
         />
         <div className="form-grid form-grid--2" style={{ gap: 0, marginTop: 12 }}>
-          <RowField label="Total Exposure Commit">
-            <input value={formatCurrency(totalCommit, cur)} readOnly disabled />
+          <RowField label="Total Exposure Commit ($)">
+            <input value={formatAmount(totalCommit)} readOnly disabled />
           </RowField>
-          <RowField label="Total Exposure Principal Bal">
-            <input value={formatCurrency(totalPrincipal, cur)} readOnly disabled />
+          <RowField label="Total Exposure Principal Bal ($)">
+            <input value={formatAmount(totalPrincipal)} readOnly disabled />
           </RowField>
         </div>
       </Section>
 
       <Section title="Relationship Exposure" solid>
-        <table className="data-table">
-          <thead>
-            <tr><th>Borrower #</th><th>Borrower Name</th><th>Exposure</th></tr>
-          </thead>
-          <tbody>
-            {borrowerExposure.length === 0 && (
-              <tr><td colSpan={3} className="text-center muted">Populate the exposure table above to derive borrower exposure.</td></tr>
-            )}
-            {borrowerExposure.map((b, i) => (
-              <tr key={i}>
-                <td>{b.borrower_number}</td>
-                <td>{b.borrower_name}</td>
-                <td>{formatCurrency(b.exposure, cur)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr><th>Borrower #</th><th>Borrower Name</th><th>Exposure ($)</th></tr>
+            </thead>
+            <tbody>
+              {borrowerExposure.length === 0 && (
+                <tr><td colSpan={3} className="text-center muted">Populate the exposure table above to derive borrower exposure.</td></tr>
+              )}
+              {borrowerExposure.map((b, i) => (
+                <tr key={i}>
+                  <td>{b.borrower_number}</td>
+                  <td>{b.borrower_name}</td>
+                  <td className="col--currency">{formatAmount(b.exposure)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <div className="form-grid form-grid--2">

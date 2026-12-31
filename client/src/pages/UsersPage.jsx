@@ -125,7 +125,15 @@ export default function UsersPage() {
     }
   };
 
-  const roleOptions = roles.map(r => ({ value: r.id, label: r.name }));
+  // Only these two roles can be given to a user. A user who already holds
+  // another role keeps it in the Edit dropdown so their row still shows it.
+  const ASSIGNABLE_ROLES = ['Admin', 'Relationship Manager'];
+  const roleOptions = roles
+    .filter(r => ASSIGNABLE_ROLES.includes(r.name))
+    .map(r => ({ value: r.id, label: r.name }));
+  const editRoleOptions = roles
+    .filter(r => ASSIGNABLE_ROLES.includes(r.name) || r.id === editing?.role_id)
+    .map(r => ({ value: r.id, label: r.name }));
 
   return (
     <Layout title="User Management">
@@ -227,7 +235,7 @@ export default function UsersPage() {
               onChange={(v) => setEditing(p => ({ ...p, email: v }))} />
             <TextField label="Phone" value={editing.phone || ''}
               onChange={(v) => setEditing(p => ({ ...p, phone: v }))} />
-            <SelectField label="Role" options={roleOptions} value={editing.role_id}
+            <SelectField label="Role" options={editRoleOptions} value={editing.role_id}
               onChange={(v) => setEditing(p => ({ ...p, role_id: v }))} />
             <SelectField label="Active" options={['Yes', 'No']}
               value={editing.is_active ? 'Yes' : 'No'}

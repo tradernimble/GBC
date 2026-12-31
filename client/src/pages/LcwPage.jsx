@@ -7,7 +7,7 @@ import { RowField, SelectField, TextField } from '../components/common/Field';
 import { lcwApi, larApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
 import PdfExportModal from '../components/common/PdfExportModal';
-import { formatCurrency } from '../utils/format';
+import { formatAmount } from '../utils/format';
 
 // The answers that decide which environmental rule applies.
 const ENV_FIELDS = [
@@ -15,14 +15,14 @@ const ENV_FIELDS = [
   'existing_loan_no_new_money', 'secured_real_estate', 'env_sensitive_naics', 'fuel_dispenser',
 ];
 
-function Worksheet({ worksheet, index, onSave, envReference, currency }) {
+function Worksheet({ worksheet, index, onSave, envReference }) {
   const [data, setData] = useState(worksheet);
   const [guidance, setGuidance] = useState(worksheet.environmental_guidance);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(index === 0);
 
   const set = (key, value) => setData((prev) => ({ ...prev, [key]: value }));
-  const money = (v) => formatCurrency(v, currency);
+  const money = (v) => formatAmount(v);
 
   const answers = JSON.stringify(Object.fromEntries(ENV_FIELDS.map((k) => [k, data[k]])));
   useEffect(() => {
@@ -64,7 +64,7 @@ function Worksheet({ worksheet, index, onSave, envReference, currency }) {
               <RowField label="TCE Code (New Or Current)"><input value={data.tce_code || ''} readOnly disabled /></RowField>
               <RowField label="Loan Number (Current or New)"><input value={data.loan_number || ''} readOnly disabled /></RowField>
               <RowField label="TCE Relationship Name"><input value={data.tce_relationship_name || ''} readOnly disabled /></RowField>
-              <RowField label="Total Loan Amount"><input value={money(data.total_loan_amount)} readOnly disabled /></RowField>
+              <RowField label="Total Loan Amount ($)"><input value={money(data.total_loan_amount)} readOnly disabled /></RowField>
               <RowField label="LOB / Branch"><input value={data.lob_branch || ''} readOnly disabled /></RowField>
               <RowField label="Relationship Review"><input value={data.relationship_review || ''} readOnly disabled /></RowField>
               <RowField label="Relationship Review Date">
@@ -77,27 +77,27 @@ function Worksheet({ worksheet, index, onSave, envReference, currency }) {
               <RowField label="Current Risk Rating"><input value={data.current_risk_rating || ''} readOnly disabled /></RowField>
               <RowField label="Serves As Annual Relationship Review"><input value={data.serves_as_annual_review || ''} readOnly disabled /></RowField>
               <RowField label="Next Annual Review Date"><input value={data.next_annual_review_date?.slice(0, 10) || ''} readOnly disabled /></RowField>
-              <RowField label="Total Exposure Principal"><input value={money(data.total_exposure_gbc_principal)} readOnly disabled /></RowField>
-              <RowField label="Initial Interest Reserve Amount"><input value={money(data.initial_interest_reserve_amount)} readOnly disabled /></RowField>
-              <RowField label="Total Exposure Commit"><input value={money(data.total_exposure_gbc_commit)} readOnly disabled /></RowField>
+              <RowField label="Total Exposure Principal ($)"><input value={money(data.total_exposure_gbc_principal)} readOnly disabled /></RowField>
+              <RowField label="Initial Interest Reserve Amount ($)"><input value={money(data.initial_interest_reserve_amount)} readOnly disabled /></RowField>
+              <RowField label="Total Exposure Commit ($)"><input value={money(data.total_exposure_gbc_commit)} readOnly disabled /></RowField>
             </div>
 
             <div className="form-grid form-grid--2" style={{ marginTop: 12 }}>
-              <div>
+              <div className="table-wrap">
                 <table className="data-table">
-                  <thead><tr><th>Borrower</th><th>Annual Revenue (Past Year)</th><th>Annual Revenue (2nd Yr)</th></tr></thead>
+                  <thead><tr><th>Borrower</th><th>Annual Revenue ($) (Past Year)</th><th>Annual Revenue ($) (2nd Yr)</th></tr></thead>
                   <tbody>
                     {(worksheet.borrowers || []).map((b, i) => (
                       <tr key={i}>
                         <td>{b.borrower_name}</td>
-                        <td>{money(b.annual_revenue_past_year)}</td>
-                        <td>{money(b.annual_revenue_2nd_year)}</td>
+                        <td className="col--currency">{money(b.annual_revenue_past_year)}</td>
+                        <td className="col--currency">{money(b.annual_revenue_2nd_year)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <div>
+              <div className="table-wrap">
                 <table className="data-table">
                   <thead><tr><th>Guarantor Name</th></tr></thead>
                   <tbody>
@@ -141,22 +141,24 @@ function Worksheet({ worksheet, index, onSave, envReference, currency }) {
               </RowField>
             </div>
 
-            <table className="data-table" style={{ marginTop: 12 }}>
-              <thead><tr><th>Exception Name</th><th>Exception Action</th></tr></thead>
-              <tbody>
-                {(worksheet.exceptions || []).length === 0 ? (
-                  <tr>
-                    <td colSpan={2} className="text-center muted">
-                      No tracked credit exceptions on this loan.
-                    </td>
-                  </tr>
-                ) : (
-                  worksheet.exceptions.map((e, i) => (
-                    <tr key={i}><td>{e.exception_name}</td><td>{e.exception_action}</td></tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+            <div className="table-wrap" style={{ marginTop: 12 }}>
+              <table className="data-table">
+                <thead><tr><th>Exception Name</th><th>Exception Action</th></tr></thead>
+                <tbody>
+                  {(worksheet.exceptions || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={2} className="text-center muted">
+                        No tracked credit exceptions on this loan.
+                      </td>
+                    </tr>
+                  ) : (
+                    worksheet.exceptions.map((e, i) => (
+                      <tr key={i}><td>{e.exception_name}</td><td>{e.exception_action}</td></tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </Section>
 
           <Section title="Environmental Due Diligence Guidance" solid align="left">
@@ -271,7 +273,6 @@ export default function LcwPage() {
             index={i}
             onSave={saveWorksheet}
             envReference={data.envReference || []}
-            currency={config.currency_symbol || '$'}
           />
         ))
       )}

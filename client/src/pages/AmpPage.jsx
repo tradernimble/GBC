@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, Fragment } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
 import Section from '../components/common/Section';
@@ -16,7 +16,7 @@ const REPORTING_COLUMNS = [
   { key: 'for_field', label: 'For', type: 'text', placeholder: 'For' },
   { key: 'quality', label: 'Quality', type: 'select', listName: 'AMPQuality', placeholder: 'Find items' },
   { key: 'frequency', label: 'Frequency', type: 'select', listName: 'AMPFrequency', placeholder: 'Find items' },
-  { key: 'days', label: 'Days', type: 'text', placeholder: 'Days' },
+  { key: 'days', label: 'Days', type: 'text', placeholder: 'Days', width: 90 },
   { key: 'period_end', label: 'Period End', type: 'select', listName: 'AMPPeriodEnd', placeholder: 'Find items' },
   { key: 'last_in_file', label: 'Last In File', type: 'date' },
   { key: 'next_owe_date', label: 'Next Owe Date', type: 'date' },
@@ -30,6 +30,17 @@ const COVENANT_COLUMNS = [
   { key: 'defined', label: 'Defined', type: 'text', placeholder: 'Enter text' },
   { key: 'when_measured', label: 'When Measured', type: 'text', placeholder: 'Enter text' },
 ];
+
+// A labelled cell pair for .detail-grid. Both halves are direct children of the
+// grid, so the row's columns stay on the same tracks as every other row.
+function Cell({ label, children }) {
+  return (
+    <Fragment>
+      <div className="detail-grid__label">{label}</div>
+      <div className="detail-grid__value">{children}</div>
+    </Fragment>
+  );
+}
 
 export default function AmpPage() {
   const { id } = useParams();
@@ -117,75 +128,78 @@ export default function AmpPage() {
       <Alert type="success" onClose={() => setSuccess('')}>{success}</Alert>
 
       <Section title="AMP Details">
-        <div className="form-grid form-grid--2" style={{ gap: 0 }}>
-          <RowField label="Last Annual Review">
+        {/* One grid for the whole block: the facility rows used to divide their
+            own width into three, so their columns lined up with nothing above
+            or below them. Every cell now sits on the same four tracks. */}
+        <div className="detail-grid">
+          <Cell label="Last Annual Review">
             <input type="date" value={amp.last_annual_review?.slice(0, 10) || ''}
               onChange={(e) => setField('last_annual_review', e.target.value)} />
-          </RowField>
-          <RowField label="ACH Approval Date / LAR Date">
+          </Cell>
+          <Cell label="ACH Approval Date / LAR Date">
             <input type="date" value={amp.ach_approval_date?.slice(0, 10) || ''}
               onChange={(e) => setField('ach_approval_date', e.target.value)} />
-          </RowField>
+          </Cell>
 
-          <RowField label="Next Annual Review">
+          <Cell label="Next Annual Review">
             <input type="date" value={amp.next_annual_review?.slice(0, 10) || ''}
               onChange={(e) => setField('next_annual_review', e.target.value)}
               title="Defaults to Last Annual Review + 12 months" />
-          </RowField>
-          <RowField label="ACH Maturity/Annual Review Date">
+          </Cell>
+          <Cell label="ACH Maturity/Annual Review Date">
             <input type="date" value={amp.ach_maturity_date?.slice(0, 10) || ''}
               onChange={(e) => setField('ach_maturity_date', e.target.value)} />
-          </RowField>
+          </Cell>
 
-        </div>
+          {[1, 2, 3, 4].map((n) => (
+            <Fragment key={n}>
+              <div className="detail-grid__label">{`Facility #${n}`}</div>
+              <div className="detail-grid__value">{dropdown(`facility_${n}`, 'CollateralType')}</div>
+              <div className="detail-grid__value">{dropdown(`facility_${n}_secondary`, 'CollateralType')}</div>
+              <div className="detail-grid__value">{dropdown(`facility_${n}_tertiary`, 'CollateralType')}</div>
+            </Fragment>
+          ))}
 
-        {[1, 2, 3, 4].map((n) => (
-          <RowField key={n} label={`Facility #${n}`}>
-            <div className="form-grid form-grid--3">
-              {dropdown(`facility_${n}`, 'CollateralType')}
-              {dropdown(`facility_${n}_secondary`, 'CollateralType')}
-              {dropdown(`facility_${n}_tertiary`, 'CollateralType')}
-            </div>
-          </RowField>
-        ))}
-
-        <div className="form-grid form-grid--2" style={{ gap: 0 }}>
-          <RowField label="Guarantor(s)">
+          <Cell label="Guarantor(s)">
             <input value={amp.guarantors || ''} onChange={(e) => setField('guarantors', e.target.value)} placeholder="Enter text" />
-          </RowField>
-          <RowField label="Entity Type">{dropdown('entity_type', 'EntityType')}</RowField>
-          <RowField label="Closing Requirements">{dropdown('closing_requirements', 'ClosingRequirement')}</RowField>
-          <RowField label="Fiscal Year End">
+          </Cell>
+          <Cell label="Entity Type">{dropdown('entity_type', 'EntityType')}</Cell>
+          <Cell label="Closing Requirements">{dropdown('closing_requirements', 'ClosingRequirement')}</Cell>
+          <Cell label="Fiscal Year End">
             <input value={amp.fiscal_year_end || ''} onChange={(e) => setField('fiscal_year_end', e.target.value)} placeholder="Enter text" />
-          </RowField>
+          </Cell>
         </div>
       </Section>
 
       <div className="form-grid form-grid--2">
         <Section title="Borrower List">
-          <table className="data-table">
-            <tbody>
-              {(amp.borrowerList || []).length === 0 && (
-                <tr><td className="muted">No borrowers on this request.</td></tr>
-              )}
-              {(amp.borrowerList || []).map((b, i) => (
-                <tr key={i}><td>{b.borrower_name}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="data-table">
+              <tbody>
+                {(amp.borrowerList || []).length === 0 && (
+                  <tr><td className="muted">No borrowers on this request.</td></tr>
+                )}
+                {(amp.borrowerList || []).map((b, i) => (
+                  <tr key={i}><td>{b.borrower_name}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
 
         <Section title="Guarantor List">
-          <table className="data-table">
-            <tbody>
-              {(amp.guarantorList || []).length === 0 && (
-                <tr><td className="muted">No guarantors on this request.</td></tr>
-              )}
-              {(amp.guarantorList || []).map((g, i) => (
-                <tr key={i}><td>{g.guarantor_name}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="data-table">
+              <tbody>
+                {(amp.guarantorList || []).length === 0 && (
+                  <tr><td className="muted">No guarantors on this request.</td></tr>
+                )}
+                {(amp.guarantorList || []).map((g, i) => (
+                  <tr key={i}><td>{g.guarantor_name}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
       </div>
 

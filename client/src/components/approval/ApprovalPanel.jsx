@@ -1,9 +1,8 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import Section from '../common/Section';
-import { Modal, Alert, EmptyState } from '../common/Misc';
+import { Modal, Alert } from '../common/Misc';
 import { workflowApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { formatDisplayDate } from '../../utils/format';
 
 // The rows the server creates with every request. Used only to give the panel
 // its shape before the request has been saved and the real rows exist.
@@ -24,35 +23,67 @@ const STAGE_APPROVERS = {
   'Pending Final': ['Director of Enterprise Risk', 'Chief Risk Officer'],
 };
 
-export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onRefresh, disabled }) {
+// The relationship manager is picked in Loan Details, so their line starts
+// from that choice instead of being typed a second time. It is only a starting
+// point: the name can still be corrected by hand.
+const DERIVED_ROLE = 'Relationship Manager';
+
+export default function ApprovalPanel({
+  lar, signatures, onSignaturesChange, onRefresh, disabled,
+  relationshipManagerId = '', relationshipManagerName = '',
+}) {
   const { user } = useAuth();
-  const [history, setHistory] = useState([]);
   const [action, setAction] = useState(null);
   const [comments, setComments] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // An unsaved request has no id, so there is no history to fetch.
-  const saved = Boolean(lar.id);
-
-  useEffect(() => {
-    if (!saved) { setHistory([]); return; }
-    workflowApi.getHistory(lar.id).then(({ data }) => setHistory(data)).catch(() => {});
-  }, [saved, lar.id, lar.status]);
-
-  // Before the first save the real rows do not exist. Show the same seven
-  // roles, inert, so the section keeps its shape instead of standing empty.
+  // The server creates the seven approval rows with the request. Before that
+  // first save they do not exist yet, so the same seven lines are stood up
+  // here and can be filled in straight away; saving the draft carries whatever
+  // was typed onto the real rows, matched by role.
   const rows = signatures.length
     ? signatures
     : SIGNATURE_ROLES.map((role_title, i) => ({
-      id: `placeholder-${i}`, role_title, status: 'Pending', placeholder: true,
+      id: `unsaved-${i}`, role_title, status: 'Pending',
     }));
+
+  // The manager seen on the last run. undefined means this is the first, when
+  // the record is simply being read and nobody has chosen anything.
+  const lastManagerId = useRef(undefined);
+
+  /*
+   * Fill the relationship manager's line from the picker above: a blank line
+   * takes the assigned manager's name, and choosing a different manager moves
+   * the line to them.
+   *
+   * A name typed over the top is left alone. The line is only rewritten when
+   * the picker itself changes, so this does not fight the keyboard — and the
+   * manager list loads after the record, which is why the id is what is
+   * watched rather than the name.
+   */
+  useEffect(() => {
+    const managerChanged =
+      lastManagerId.current !== undefined && lastManagerId.current !== relationshipManagerId;
+    lastManagerId.current = relationshipManagerId;
+
+    const row = rows.find(s => s.role_title === DERIVED_ROLE);
+    if (!row) return;
+    if (!managerChanged && (row.typed_name || '')) return;
+    if ((row.typed_name || '') === (relationshipManagerName || '')) return;
+
+    onSignaturesChange(rows.map(s => (
+      s.role_title === DERIVED_ROLE ? { ...s, typed_name: relationshipManagerName } : s
+    )));
+  }, [relationshipManagerId, relationshipManagerName, rows, onSignaturesChange]);
 
   const canApprove = user?.role === 'Admin' ||
     (STAGE_APPROVERS[lar.status] || []).includes(user?.role);
 
+  // Edits go through the displayed rows, so the first change to an unsaved
+  // request lifts all seven lines into state rather than losing the keystroke.
   const updateSignature = (id, key, value) => {
-    onSignaturesChange(signatures.map(s => (s.id === id ? { ...s, [key]: value } : s)));
+    onSignaturesChange(rows.map(s => (s.id === id ? { ...s, [key]: value } : s)));
   };
 
   const run = async () => {
@@ -76,22 +107,15 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
       <Section title="Loan Approval">
         <Alert type="error" onClose={() => setError('')}>{error}</Alert>
 
-        {!saved && (
-          <p className="muted" style={{ marginTop: 0 }}>
-            Signing opens once the request is filed. Approval routing starts when it is submitted.
-          </p>
-        )}
-
         <div className="approval-grid">
           {rows.map((s) => (
             <Fragment key={s.id}>
               <div className="approval-grid__label">{s.role_title}&rsquo;s Signature</div>
               <input
-                className="signature"
                 aria-label={`${s.role_title} signature`}
                 value={s.signature || ''}
                 onChange={(e) => updateSignature(s.id, 'signature', e.target.value)}
-                disabled={disabled || s.placeholder}
+                disabled={disabled}
               />
               <div className="approval-grid__date">Date</div>
 
@@ -103,14 +127,17 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
                 aria-label={`${s.role_title} typed name`}
                 value={s.typed_name || ''}
                 onChange={(e) => updateSignature(s.id, 'typed_name', e.target.value)}
-                disabled={disabled || s.placeholder}
+                disabled={disabled}
+                title={s.role_title === DERIVED_ROLE
+                  ? 'Starts from the Relationship Manager chosen in Loan Details; you can change it'
+                  : undefined}
               />
               <input
                 type="date"
                 aria-label={`${s.role_title} date`}
                 value={s.signature_date ? String(s.signature_date).slice(0, 10) : ''}
                 onChange={(e) => updateSignature(s.id, 'signature_date', e.target.value || null)}
-                disabled={disabled || s.placeholder}
+                disabled={disabled}
               />
             </Fragment>
           ))}
@@ -128,39 +155,6 @@ export default function ApprovalPanel({ lar, signatures, onSignaturesChange, onR
             </>
           )}
         </div>
-      </Section>
-
-      <Section title="Approval History" align="left">
-        {history.length === 0 ? (
-          <EmptyState>
-            Nothing yet. Submitting the request, and each approval or return after
-            that, is recorded here.
-          </EmptyState>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th><th>Action</th><th>By</th><th>Role</th>
-                  <th>From</th><th>To</th><th>Comments</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h) => (
-                  <tr key={h.id}>
-                    <td>{formatDisplayDate(h.created_at)}</td>
-                    <td>{h.action}</td>
-                    <td>{h.approver_name}</td>
-                    <td>{h.approver_role}</td>
-                    <td>{h.from_status}</td>
-                    <td>{h.to_status}</td>
-                    <td>{h.comments}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </Section>
 
       {action && (

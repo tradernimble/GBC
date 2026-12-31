@@ -16,9 +16,10 @@
  * Do not run this on a live bank's database.
  */
 
-const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
-const { hashPassword, normalizeUsername, validatePassword } = require('../src/utils/credentials');
+const {
+  hashPassword, normalizeUsername, validatePassword, generatePassword,
+} = require('../src/utils/credentials');
 
 const prisma = new PrismaClient();
 
@@ -29,27 +30,6 @@ const RESET = process.argv.includes('--reset');
 const day = 24 * 60 * 60 * 1000;
 const daysAgo = (n) => new Date(Date.now() - n * day);
 const daysAhead = (n) => new Date(Date.now() + n * day);
-
-// A password for the demo accounts. One shared password keeps the walkthrough
-// simple; it is random so that a demo left running is not a known way in.
-function randomPassword() {
-  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const lower = 'abcdefghijkmnopqrstuvwxyz';
-  const digit = '23456789';
-  const symbol = '!@#$%^&*?-_';
-  const all = upper + lower + digit + symbol;
-  const pick = (set) => set[crypto.randomInt(set.length)];
-
-  const chars = [pick(upper), pick(lower), pick(digit), pick(symbol)];
-  while (chars.length < 16) chars.push(pick(all));
-
-  // Fisher-Yates, so the guaranteed characters are not always in front.
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    [chars[i], chars[j]] = [chars[j], chars[i]];
-  }
-  return chars.join('');
-}
 
 // The reference number must come from the same counter the application uses,
 // or the next real request would collide with a demo one.
@@ -1217,7 +1197,7 @@ async function main() {
     }
   }
 
-  const password = process.env.DEMO_PASSWORD || randomPassword();
+  const password = process.env.DEMO_PASSWORD || generatePassword();
   const generated = !process.env.DEMO_PASSWORD;
 
   console.log('Creating demo users…');

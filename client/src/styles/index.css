@@ -314,6 +314,60 @@ a { color: var(--primary); }
   border-color: var(--primary);
 }
 
+/* One grid for a whole details block, so every row's columns line up.
+   Rows of nested grids each divided their own width, which left the boundaries
+   in one row falling nowhere near those in the next. Here a label sits in
+   column 1 or 3, and a row of three fields fills columns 2, 3 and 4. */
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) repeat(3, 1fr);
+}
+
+.detail-grid > * {
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.detail-grid__label {
+  background: var(--field-bg);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+}
+
+.detail-grid__value {
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+}
+
+.detail-grid__value input,
+.detail-grid__value select,
+.detail-grid__value textarea {
+  width: 100%;
+  padding: 6px 8px;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.detail-grid__value select { padding-right: calc(var(--select-arrow-gap) * 2 + 10px); }
+
+.detail-grid__value input:focus,
+.detail-grid__value select:focus,
+.detail-grid__value textarea:focus {
+  background-color: #FFFFFF;
+  border-color: var(--primary);
+}
+
+/* Too narrow to keep four columns: one cell per line stays readable and
+   cannot fall out of alignment. */
+@media (max-width: 900px) {
+  .detail-grid { grid-template-columns: 1fr; }
+}
+
 /* Password policy checklist */
 .password-rules {
   list-style: none;
@@ -354,14 +408,28 @@ select,
 
 select:disabled { opacity: 0.65; }
 
-/* Tables */
-.table-wrap { overflow-x: auto; }
+/* Tables
+   A wide table squeezed into its container leaves cells too narrow to read or
+   type in. Every cell keeps a usable minimum instead, and the wrapper scrolls
+   sideways when they no longer fit — which is what a small screen needs. */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 
 .data-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
+
+.data-table thead th,
+.data-table tbody td { min-width: 150px; }
+
+/* Narrower where the content is short, so a table of them still fits. */
+.data-table .col--number,
+.data-table .col--yesno { min-width: 110px; }
+.data-table .col--currency { min-width: 130px; }
 
 .data-table thead th {
   background: var(--primary);
@@ -395,7 +463,8 @@ select:disabled { opacity: 0.65; }
   font-weight: 600;
 }
 
-.data-table__actions { white-space: nowrap; width: 1%; }
+/* Holds two small buttons, so it takes no more room than it needs. */
+.data-table__actions { white-space: nowrap; width: 1%; min-width: 0; }
 
 /* Repeatable row controls */
 .row-btn {
@@ -605,7 +674,6 @@ select:disabled { opacity: 0.65; }
 .approval-grid__label { background: var(--field-bg); padding: 8px 10px; font-size: 12.5px; font-weight: 500; align-self: stretch; }
 .approval-grid__date { background: var(--field-bg); text-align: center; padding: 8px; font-size: 12.5px; font-weight: 500; }
 .approval-grid input { width: 100%; padding: 6px 8px; background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--radius); }
-.approval-grid input.signature { font-family: 'Segoe Script', 'Brush Script MT', cursive; font-size: 17px; }
 
 .check-list { display: grid; gap: 8px; }
 .check-list label { display: flex; gap: 8px; align-items: center; }

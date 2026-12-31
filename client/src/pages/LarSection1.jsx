@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/layout/Layout';
 import Section from '../components/common/Section';
@@ -8,7 +8,7 @@ import ApprovalPanel from '../components/approval/ApprovalPanel';
 import AttachmentPanel from '../components/common/AttachmentPanel';
 import { SelectField, TextField, CurrencyField, YesNoField } from '../components/common/Field';
 import { Spinner, Alert, StatusPill, Modal } from '../components/common/Misc';
-import { larApi, userApi, workflowApi } from '../services/api';
+import { larApi, userApi, workflowApi, attachmentApi } from '../services/api';
 import { useConfig } from '../context/ConfigContext';
 import PdfExportModal from '../components/common/PdfExportModal';
 
@@ -38,25 +38,29 @@ const OTHER_INFO = ['additional_comments', 'environmental_concerns', 'conditions
 const hasContent = (loan) => Object.entries(loan).some(([, v]) =>
   (Array.isArray(v) ? v.length > 0 : v !== '' && v !== null && v !== undefined));
 
-// How long to wait after the last keystroke before filing a brand-new request.
-// Long enough that typing a word does not fire mid-word, short enough that the
-// number appears while the user is still looking at the first field.
-const DRAFT_DELAY_MS = 800;
+// A request stays the author's to change while it is a draft. Submitting hands
+// it to the approvers and closes the form; returning it for changes reopens it.
+// The server enforces the same rule, so this only keeps the page honest.
+const EDITABLE_STATUSES = ['Draft', 'Returned'];
 
-// Everything on the page that counts as "the user has entered something",
-// mirroring the server's own rule for issuing a reference number.
-const formHasContent = (lar, borrowers, guarantors, loans) => {
-  const typed = Object.entries(lar || {}).some(([k, v]) => {
-    if (k === 'status') return false;            // set by us, not the user
-    if (v === undefined || v === null) return false;
-    if (typeof v === 'string') return v.trim() !== '';
-    if (typeof v === 'boolean') return v;
-    return true;
+// Shown on the buttons that need a saved record behind them.
+const NEEDS_DRAFT = 'Save as a draft first — that is when the LAR number is assigned';
+
+// The approval lines can be filled in before the request has been saved, when
+// the rows on screen carry no database id. Pair them with the rows the server
+// created by role title, so nothing typed before the first save is lost.
+const mergeSignatures = (created, typed) => {
+  const byRole = new Map((typed || []).map((s) => [s.role_title, s]));
+  return (created || []).map((row) => {
+    const entered = byRole.get(row.role_title);
+    if (!entered) return row;
+    return {
+      ...row,
+      signature: entered.signature ?? row.signature,
+      typed_name: entered.typed_name ?? row.typed_name,
+      signature_date: entered.signature_date ?? row.signature_date,
+    };
   });
-  return typed
-    || borrowers.some(b => b.borrower_name)
-    || guarantors.some(g => g.guarantor_name)
-    || loans.some(hasContent);
 };
 
 export default function LarSection1() {
@@ -69,15 +73,21 @@ export default function LarSection1() {
   const [guarantors, setGuarantors] = useState([]);
   const [loans, setLoans] = useState([]);
   const [signatures, setSignatures] = useState([]);
+  // Files chosen on the page, sent when the request is saved or submitted.
+  const [pendingFiles, setPendingFiles] = useState([]);
   const [managers, setManagers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const readOnly = lar?.status === 'Approved';
-
   const isNew = !id || id === 'new';
+
+  // The form itself closes on submission...
+  const readOnly = !isNew && !EDITABLE_STATUSES.includes(lar?.status);
+  // ...but approvers still sign and attach files after that, right up to the
+  // final approval.
+  const approvalsClosed = lar?.status === 'Approved';
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [comments, setComments] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -108,22 +118,8 @@ export default function LarSection1() {
     }
   }, [id]);
 
-  // Set while the draft is being filed, so two changes in quick succession
-  // cannot create two records.
-  const filing = useRef(false);
-  // The id we have just created and already hold in state. Seeing it here
-  // means there is nothing to read back, and reading it back would throw away
-  // whatever has been typed since.
-  const justFiled = useRef(null);
-
   useEffect(() => {
     if (!isNew) {
-      if (justFiled.current === id) {
-        justFiled.current = null;
-        filing.current = false;
-        setLoading(false);
-        return;
-      }
       load();
       return;
     }
@@ -137,43 +133,6 @@ export default function LarSection1() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [isNew, id, load]);
-
-  /*
-   * File the request as soon as anything is entered, rather than waiting for
-   * Save. The number appears while the user is still filling the first field,
-   * and an abandoned blank page costs nothing because an empty form never
-   * reaches this point.
-   *
-   * What was typed stays on screen: the created record is merged into state
-   * and the reload is skipped, so keystrokes during the request are not lost.
-   */
-  useEffect(() => {
-    if (!isNew || loading || filing.current) return;
-    if (!formHasContent(lar, borrowers, guarantors, loans)) return;
-
-    const timer = setTimeout(async () => {
-      if (filing.current) return;
-      filing.current = true;
-      try {
-        const { data } = await larApi.create({
-          ...lar,
-          borrowers: borrowers.filter(b => b.borrower_name),
-          guarantors: guarantors.filter(g => g.guarantor_name),
-          loans: loans.filter(hasContent),
-        });
-        justFiled.current = data.id;
-        setLar(prev => ({ ...prev, id: data.id, ref_no: data.ref_no, status: data.status }));
-        setSignatures(data.signatures || []);
-        setSuccess(`Draft ${data.ref_no} created. Keep going, then Save.`);
-        navigate(`/lar/${data.id}`, { replace: true });
-      } catch (err) {
-        filing.current = false;
-        setError(err.response?.data?.error || 'Unable to start the request');
-      }
-    }, DRAFT_DELAY_MS);
-
-    return () => clearTimeout(timer);
-  }, [isNew, loading, lar, borrowers, guarantors, loans, navigate]);
 
   const setField = (key, value) => setLar((prev) => ({ ...prev, [key]: value }));
 
@@ -192,6 +151,11 @@ export default function LarSection1() {
     }
     return options;
   })();
+
+  // The approval panel shows this on the relationship manager's line instead of
+  // asking for the name a second time.
+  const relationshipManagerName =
+    managerOptions.find(o => o.value === lar?.relationship_manager_id)?.label || '';
 
   const persist = async (larId) => {
     // The request-level copies are cleared: the text is now saved with each loan.
@@ -213,21 +177,31 @@ export default function LarSection1() {
       // The rows go with the create so the server can see that a borrower,
       // guarantor or loan on its own is enough to earn a reference number.
       // They are written by persist() below; create only counts them.
+      let createdSignatures = [];
       if (isNew) {
-        createdId = (await larApi.create({
+        const { data } = await larApi.create({
           ...lar,
           borrowers: borrowers.filter(b => b.borrower_name),
           guarantors: guarantors.filter(g => g.guarantor_name),
           loans: loans.filter(hasContent),
-        })).data.id;
+        });
+        createdId = data.id;
+        createdSignatures = data.signatures || [];
       }
       const larId = createdId || id;
       await persist(larId);
-      if (!createdId) {
-        await larApi.saveSignatures(larId, signatures);
-        await load();
+      // Approval lines can be filled in before the request exists. Those rows
+      // carry no real id yet, so they are matched to the ones the server has
+      // just created by role title.
+      await larApi.saveSignatures(larId, createdId ? mergeSignatures(createdSignatures, signatures) : signatures);
+
+      for (const file of pendingFiles) {
+        await attachmentApi.upload(larId, file);
       }
-      setSuccess('Saved.');
+      setPendingFiles([]);
+
+      if (!createdId) await load();
+      setSuccess(createdId ? 'Saved as draft.' : 'Saved.');
       return true;
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to save');
@@ -272,10 +246,16 @@ export default function LarSection1() {
 
       <div className="flex-between" style={{ marginBottom: 12 }}>
         <div className="flex gap-2" style={{ alignItems: 'center' }}>
-          <strong>{lar.ref_no || 'The LAR number is assigned as soon as you enter something.'}</strong>
+          <strong>{lar.ref_no || 'The LAR number is assigned when you save the draft.'}</strong>
           <StatusPill status={lar.status} />
         </div>
-        {readOnly && <span className="muted">Approved requests are read-only.</span>}
+        {readOnly && (
+          <span className="muted">
+            {approvalsClosed
+              ? 'Approved requests are read-only.'
+              : 'Submitted for approval — the form can no longer be edited.'}
+          </span>
+        )}
       </div>
 
       {/* Loan Details */}
@@ -357,7 +337,6 @@ export default function LarSection1() {
           onRemove={() => removeLoan(index)}
           canRemove={loans.length > 1}
           disabled={readOnly}
-          currency={config.currency_symbol}
         />
       ))}
 
@@ -369,22 +348,29 @@ export default function LarSection1() {
         signatures={signatures}
         onSignaturesChange={setSignatures}
         onRefresh={load}
-        disabled={readOnly}
+        disabled={approvalsClosed}
+        relationshipManagerId={lar.relationship_manager_id || ''}
+        relationshipManagerName={relationshipManagerName}
       />
-      <AttachmentPanel larId={id} disabled={readOnly} />
+      <AttachmentPanel
+        larId={id}
+        disabled={approvalsClosed}
+        pending={pendingFiles}
+        onPendingChange={setPendingFiles}
+      />
 
       <div className="btn-bar">
-        {/* Shown from the start, disabled until there is a record to act on,
-            so the button bar does not change shape on the first save. */}
+        {/* Shown from the start, disabled until the draft has been saved, so the
+            button bar does not change shape once it has. */}
         <button type="button" className="btn btn--secondary" disabled={isNew}
-          title={isNew ? 'Enter something first — the request is filed automatically' : undefined}
+          title={isNew ? NEEDS_DRAFT : undefined}
           onClick={() => setExporting(true)}>
           Download PDF
         </button>
         <button type="button" className="btn btn--ghost" onClick={() => navigate('/dashboard')}>Dashboard</button>
         {!readOnly && (
           <button type="button" className="btn" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? 'Saving…' : isNew ? 'Save as Draft' : 'Save'}
           </button>
         )}
         {canSubmit && (
@@ -393,7 +379,7 @@ export default function LarSection1() {
           </button>
         )}
         <button type="button" className="btn" disabled={isNew}
-          title={isNew ? 'Enter something first — the request is filed automatically' : undefined}
+          title={isNew ? NEEDS_DRAFT : undefined}
           onClick={() => navigate(`/lar/${id}/amp`)}>Next</button>
       </div>
 
@@ -408,6 +394,10 @@ export default function LarSection1() {
             </>
           }
         >
+          <p className="muted" style={{ marginTop: 0 }}>
+            Once submitted the request goes to the approvers and the form can no
+            longer be edited, unless an approver returns it for changes.
+          </p>
           <TextField label="Comments (optional)" value={comments} onChange={setComments} />
         </Modal>
       )}

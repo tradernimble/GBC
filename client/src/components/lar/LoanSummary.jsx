@@ -3,17 +3,17 @@ import CurrencyInput from '../common/CurrencyInput';
 import Section from '../common/Section';
 import { RowField } from '../common/Field';
 import { useDropdowns } from '../../context/DropdownContext';
-import { formatCurrency, sum, withCurrent } from '../../utils/format';
+import { formatAmount, sum, withCurrent } from '../../utils/format';
 
 const COLLATERAL_COLUMNS = [
   { key: 'collateral_description', label: 'Collateral Description', type: 'text' },
-  { key: 'value', label: 'Value', type: 'currency' },
+  { key: 'value', label: 'Value ($)', type: 'currency' },
   { key: 'valuation_type', label: 'Valuation Type', type: 'select', listName: 'ValuationType' },
-  { key: 'cost', label: 'Cost', type: 'currency' },
+  { key: 'cost', label: 'Cost ($)', type: 'currency' },
   { key: 'proposed_advance_rate', label: 'Proposed Adv Rate', type: 'number' },
-  { key: 'prior_liens', label: 'Prior Liens', type: 'currency' },
-  { key: 'net_margin_value', label: 'Net Margin Value', type: 'currency', readOnly: true },
-  { key: 'net_margin_cost', label: 'Net Margin Cost', type: 'currency', readOnly: true },
+  { key: 'prior_liens', label: 'Prior Liens ($)', type: 'currency' },
+  { key: 'net_margin_value', label: 'Net Margin Value ($)', type: 'currency', readOnly: true },
+  { key: 'net_margin_cost', label: 'Net Margin Cost ($)', type: 'currency', readOnly: true },
   { key: 'valuation_date', label: 'Valuation Date', type: 'date' },
   { key: 'appraiser', label: 'Appraiser', type: 'text' },
 ];
@@ -42,7 +42,7 @@ function withDerivedCollateral(rows) {
   });
 }
 
-export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, canRemove, disabled, currency }) {
+export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, canRemove, disabled }) {
   const { options } = useDropdowns();
 
   const set = (key, value) => {
@@ -66,11 +66,11 @@ export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, ca
 
   const collateralTotals = {
     collateral_description: 'Totals',
-    value: formatCurrency(sum(collateral, 'value'), currency),
-    cost: formatCurrency(sum(collateral, 'cost'), currency),
-    prior_liens: formatCurrency(sum(collateral, 'prior_liens'), currency),
-    net_margin_value: formatCurrency(sum(collateral, 'net_margin_value'), currency),
-    net_margin_cost: formatCurrency(sum(collateral, 'net_margin_cost'), currency),
+    value: formatAmount(sum(collateral, 'value')),
+    cost: formatAmount(sum(collateral, 'cost')),
+    prior_liens: formatAmount(sum(collateral, 'prior_liens')),
+    net_margin_value: formatAmount(sum(collateral, 'net_margin_value')),
+    net_margin_cost: formatAmount(sum(collateral, 'net_margin_cost')),
   };
 
   // Plain render helpers, not components, so inputs keep focus while typing.
@@ -112,19 +112,19 @@ export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, ca
   );
 
   return (
-    <Section title={`Loan ${index + 1} Summary`}>
+    <Section title={`Loan${index + 1} Summary`}>
       <div className="loan-grid">
         {row('Loan Request', select('loan_request', 'LoanRequest'))}
         {row('Loan Number', input('loan_number'))}
         {row('Loan Type', select('loan_type', 'LoanType'))}
-        {row('Total Loan Amount', money('total_loan_amount'))}
+        {row('Total Loan Amount ($)', money('total_loan_amount'))}
         {row('Loan Description', select('loan_description', 'LoanDescription'), true)}
         {row('Current Risk Rating', select('current_risk_rating', 'RiskRating'))}
         {row('Proposed Risk Rating', select('proposed_risk_rating', 'RiskRating'))}
-        {row('Less Participation (-)', money('less_participation'))}
+        {row('Less Participation ($) (-)', money('less_participation'))}
         {row('SNC/Syndication/Participation', select('snc_syndication_participation', 'SNCParticipation'))}
-        {row('Net Loan Amount', (
-          <input value={formatCurrency(loan.net_gbc_loan_amount, currency)} readOnly disabled
+        {row('Net Loan Amount ($)', (
+          <input value={formatAmount(loan.net_gbc_loan_amount)} readOnly disabled
             title="Total Loan Amount less Participation" />
         ))}
         {row('Participant Bank(s)', input('participant_banks'))}
@@ -134,7 +134,7 @@ export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, ca
         {row('Source Of Repayment - Primary', input('source_repayment_primary'))}
         {row('Secondary', input('source_repayment_secondary'))}
         {row('Interest Reserve', select('interest_reserve', 'InterestReserve'))}
-        {row('Initial Interest Reserve Amt.', money('initial_interest_reserve_amt'))}
+        {row('Initial Interest Reserve Amt. ($)', money('initial_interest_reserve_amt'))}
       </div>
 
       <div className="loan-grid loan-grid--3">

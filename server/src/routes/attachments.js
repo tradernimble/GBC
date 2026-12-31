@@ -20,6 +20,30 @@ const ALLOWED_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
 
+// The MIME type above is whatever the browser claims, so it proves nothing:
+// any file can be sent labelled as a PDF. Each allowed extension is therefore
+// tied to the bytes its format actually starts with, and the stored file is
+// checked against them before it is accepted.
+const PDF = [0x25, 0x50, 0x44, 0x46];                               // %PDF
+const ZIP = [0x50, 0x4b, 0x03, 0x04];                               // .xlsx / .docx
+const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];       // .xls / .doc
+const SIGNATURES = {
+  '.pdf': PDF, '.xlsx': ZIP, '.docx': ZIP, '.xls': OLE, '.doc': OLE,
+};
+
+function matchesSignature(filePath, ext) {
+  const expected = SIGNATURES[ext];
+  if (!expected) return false;
+  const head = Buffer.alloc(expected.length);
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    fs.readSync(fd, head, 0, expected.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return expected.every((byte, i) => head[i] === byte);
+}
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, UPLOAD_DIR),
@@ -31,7 +55,8 @@ const upload = multer({
   }),
   limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!ALLOWED_TYPES.has(file.mimetype)) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_TYPES.has(file.mimetype) || !SIGNATURES[ext]) {
       return cb(new Error('Only PDF, Excel and Word files can be attached'));
     }
     cb(null, true);
@@ -76,13 +101,20 @@ router.post('/:larId', authenticate, upload.single('file'), async (req, res) => 
   try {
     if (!req.file) return res.status(400).json({ error: 'No file was uploaded' });
 
+    const stored = path.join(UPLOAD_DIR, req.file.filename);
+    const discard = () => { if (fs.existsSync(stored)) fs.unlinkSync(stored); };
+
     const lar = await prisma.larRequest.findUnique({
       where: { id: req.params.larId },
       select: { id: true },
     });
     if (!lar) {
-      fs.unlinkSync(path.join(UPLOAD_DIR, req.file.filename));
+      discard();
       return res.status(404).json({ error: 'Request not found' });
+    }
+    if (!matchesSignature(stored, path.extname(req.file.originalname).toLowerCase())) {
+      discard();
+      return res.status(400).json({ error: 'That file is not a genuine PDF, Excel or Word document' });
     }
 
     const record = await prisma.attachment.create({

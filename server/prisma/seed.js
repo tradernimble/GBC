@@ -1,6 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const {
-  hashPassword, normalizeUsername, validatePassword,
+  hashPassword, normalizeUsername, validatePassword, generatePassword,
 } = require('../src/utils/credentials');
 
 const prisma = new PrismaClient();
@@ -90,36 +90,50 @@ async function main() {
   console.log('Seeding admin user…');
   const adminRole = await prisma.role.findUnique({ where: { name: 'Admin' } });
   const adminUsername = normalizeUsername(process.env.SEED_ADMIN_USERNAME || 'admin');
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Lar-FirstRun#2026';
+  const existingAdmin = await prisma.user.findUnique({ where: { username: adminUsername } });
 
-  // The seeded account is a way in on a blank install, nothing more. Refuse to
-  // create it with a password that would not pass the policy, and say plainly
-  // that the default is public knowledge.
-  const check = validatePassword(adminPassword, { username: adminUsername });
-  if (!check.valid) {
-    throw new Error(
-      `SEED_ADMIN_PASSWORD does not meet the password policy: ${check.errors.join(', ')}`
-    );
-  }
+  if (existingAdmin) {
+    // The seed runs on every start. An admin that already exists keeps its
+    // password: this only ever opens the door on a blank install.
+    console.log(`  Admin "${adminUsername}" already exists; left unchanged.`);
+  } else {
+    // Without SEED_ADMIN_PASSWORD a random password is generated and shown
+    // once. There is no built-in default: this source goes to every bank, so
+    // a fixed password would be the same known way in on every install that
+    // forgot to set one.
+    const supplied = process.env.SEED_ADMIN_PASSWORD;
+    const adminPassword = supplied || generatePassword();
 
-  await prisma.user.upsert({
-    where: { username: adminUsername },
-    update: {},
-    create: {
-      firstName: 'System',
-      lastName: 'Admin',
-      username: adminUsername,
-      email: process.env.SEED_ADMIN_EMAIL || null,
-      passwordHash: await hashPassword(adminPassword),
-      roleId: adminRole.id,
-    },
-  });
+    const check = validatePassword(adminPassword, { username: adminUsername });
+    if (!check.valid) {
+      throw new Error(
+        `SEED_ADMIN_PASSWORD does not meet the password policy: ${check.errors.join(', ')}`
+      );
+    }
 
-  if (!process.env.SEED_ADMIN_PASSWORD) {
-    console.warn(
-      `  ⚠  Admin "${adminUsername}" was seeded with the built-in default password.\n` +
-      '     Sign in and change it, or set SEED_ADMIN_PASSWORD before first run.'
-    );
+    await prisma.user.create({
+      data: {
+        firstName: 'System',
+        lastName: 'Admin',
+        username: adminUsername,
+        email: process.env.SEED_ADMIN_EMAIL || null,
+        passwordHash: await hashPassword(adminPassword),
+        roleId: adminRole.id,
+      },
+    });
+
+    if (!supplied) {
+      console.warn(
+        '\n  ┌──────────────────────────────────────────────────────────────\n' +
+        `  │ Admin "${adminUsername}" created with a generated password:\n` +
+        '  │\n' +
+        `  │     ${adminPassword}\n` +
+        '  │\n' +
+        '  │ It is shown this once and is not stored anywhere readable.\n' +
+        '  │ Sign in and change it now.\n' +
+        '  └──────────────────────────────────────────────────────────────\n'
+      );
+    }
   }
 
   console.log('Seeding dropdown reference lists…');

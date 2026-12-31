@@ -1,15 +1,20 @@
-import { NavLink, useParams } from 'react-router-dom';
+import { NavLink, useParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 export default function Sidebar() {
   const { id } = useParams();
+  const { pathname } = useLocation();
   const { hasRole } = useAuth();
 
   // The LAR sub-sections only make sense once a request exists.
   const larPath = (suffix) => (id ? `/lar/${id}${suffix}` : null);
 
+  // A new request has no id yet, but Section 1 is the page being filled in, so
+  // it stays a live link and lights up like any other section.
+  const section1 = larPath('') || (pathname === '/lar/new' ? '/lar/new' : null);
+
   const subItems = [
-    { label: 'LAR Sect1', icon: '⊕', to: larPath('') },
+    { label: 'LAR Sect1', icon: '⊕', to: section1 },
     { label: 'LAR Sect2:AMP', icon: '◉', to: larPath('/amp') },
     { label: 'LAR Sect3:RES', icon: '◉', to: larPath('/res') },
     { label: 'LAR Sect4:IAF', icon: '◉', to: larPath('/iaf') },

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { formatCurrency } from '../../utils/format';
-import { useConfig } from '../../context/ConfigContext';
+import { formatAmount } from '../../utils/format';
 
 /**
- * Money field shown as US currency ($1,234.00). While focused it holds the
- * plain number so it can be typed and edited without the cursor jumping.
+ * Money field: grouped to two decimal places (1,234.00). No currency symbol —
+ * each field's label names the currency, so repeating it in every box only
+ * crowds the figure. While focused the field holds the plain number so it can
+ * be typed and edited without the cursor jumping.
  */
 export default function CurrencyInput({ value, onChange, ...rest }) {
-  const { config } = useConfig();
   const [draft, setDraft] = useState(null);
 
   const change = (text) => {
@@ -22,7 +22,7 @@ export default function CurrencyInput({ value, onChange, ...rest }) {
       {...rest}
       type="text"
       inputMode="decimal"
-      value={draft ?? formatCurrency(value, config.currency_symbol || '$')}
+      value={draft ?? formatAmount(value)}
       onFocus={() => setDraft(value === null || value === undefined ? '' : String(value))}
       onBlur={() => setDraft(null)}
       onChange={(e) => change(e.target.value)}

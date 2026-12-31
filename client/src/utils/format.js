@@ -5,6 +5,15 @@ export function formatCurrency(value, symbol = '$') {
   return `${n < 0 ? '-' : ''}${symbol}${digits}`;
 }
 
+// The same money, grouped and to two places, but without the symbol. Used on
+// the form, where the field's own label already names the currency and a
+// symbol in every box only crowds the figure. The PDF still carries it.
+export function formatAmount(value) {
+  const n = parseFloat(value);
+  if (Number.isNaN(n)) return '';
+  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 // A record can hold a value that has since been disabled in Settings. Keep it
 // selectable on that record so it is neither hidden nor lost on the next save.
 export function withCurrent(options, value) {

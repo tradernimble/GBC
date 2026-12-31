@@ -56,6 +56,31 @@ function hasAnyValue(d = {}) {
   return CHILD_LISTS.some((key) => Array.isArray(d[key]) && d[key].length > 0);
 }
 
+// The form is the author's to change only while the request is a draft.
+// Submitting hands it to the approvers and closes it; returning it for changes
+// puts it back to 'Returned', which opens it again.
+const EDITABLE_STATUSES = ['Draft', 'Returned'];
+
+/**
+ * Checks a request may still be edited. Returns null when it may, or the
+ * { code, body } to reply with when it may not. Approval signatures are not
+ * covered: approvers sign after the request has been submitted.
+ */
+async function editBlocked(larId) {
+  const existing = await prisma.larRequest.findUnique({
+    where: { id: larId },
+    select: { status: true },
+  });
+  if (!existing) return { code: 404, body: { error: 'Request not found' } };
+  if (!EDITABLE_STATUSES.includes(existing.status)) {
+    return {
+      code: 409,
+      body: { error: `A request that has been ${existing.status.toLowerCase()} can no longer be edited` },
+    };
+  }
+  return null;
+}
+
 router.get('/', authenticate, async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
@@ -221,14 +246,8 @@ router.post('/', authenticate, async (req, res) => {
 router.put('/:id', authenticate, async (req, res) => {
   try {
     const d = req.body || {};
-    const existing = await prisma.larRequest.findUnique({
-      where: { id: req.params.id },
-      select: { status: true },
-    });
-    if (!existing) return res.status(404).json({ error: 'Request not found' });
-    if (existing.status === 'Approved') {
-      return res.status(409).json({ error: 'An approved request can no longer be edited' });
-    }
+    const blocked = await editBlocked(req.params.id);
+    if (blocked) return res.status(blocked.code).json(blocked.body);
 
     const lar = await prisma.larRequest.update({
       where: { id: req.params.id },
@@ -274,6 +293,9 @@ router.put('/:id/borrowers', authenticate, async (req, res) => {
     const list = Array.isArray(req.body.borrowers) ? req.body.borrowers : [];
     const larId = req.params.id;
 
+    const blocked = await editBlocked(larId);
+    if (blocked) return res.status(blocked.code).json(blocked.body);
+
     const rows = await prisma.$transaction(async (tx) => {
       await tx.borrower.deleteMany({ where: { larId } });
       if (list.length === 0) return [];
@@ -305,6 +327,9 @@ router.put('/:id/guarantors', authenticate, async (req, res) => {
     const list = Array.isArray(req.body.guarantors) ? req.body.guarantors : [];
     const larId = req.params.id;
 
+    const blocked = await editBlocked(larId);
+    if (blocked) return res.status(blocked.code).json(blocked.body);
+
     const rows = await prisma.$transaction(async (tx) => {
       await tx.guarantor.deleteMany({ where: { larId } });
       if (list.length === 0) return [];
@@ -332,6 +357,9 @@ router.put('/:id/loans', authenticate, async (req, res) => {
   try {
     const list = Array.isArray(req.body.loans) ? req.body.loans : [];
     const larId = req.params.id;
+
+    const blocked = await editBlocked(larId);
+    if (blocked) return res.status(blocked.code).json(blocked.body);
 
     const rows = await prisma.$transaction(async (tx) => {
       // Loans keep their id across saves so each one stays linked to its

@@ -93,6 +93,8 @@ export const lcwApi = {
 
 export const workflowApi = {
   getStages: () => api.get('/workflow/stages'),
+  // The approval log is still written for the audit trail but is no longer
+  // rendered anywhere. This stays so the trail can be read when it is needed.
   getHistory: (larId) => api.get(`/workflow/${larId}/history`),
   submit: (larId, comments) => api.post(`/workflow/${larId}/submit`, { comments }),
   approve: (larId, comments) => api.post(`/workflow/${larId}/approve`, { comments }),

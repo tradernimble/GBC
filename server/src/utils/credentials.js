@@ -6,6 +6,7 @@
  * the length and complexity through environment variables without a code change.
  */
 
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 
 const MIN_LENGTH = Number(process.env.PASSWORD_MIN_LENGTH) || 12;
@@ -182,6 +183,31 @@ function passwordErrorMessage(errors) {
   return `Password must ${errors.join(', ')}.`;
 }
 
+/**
+ * A random password that satisfies the policy above: at least one of each
+ * character class, and never shorter than 16 or the configured minimum.
+ * Ambiguous characters (0/O, 1/l/I) are left out so it can be read off a
+ * terminal and typed without mistakes.
+ */
+function generatePassword() {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digit = '23456789';
+  const symbol = '!@#$%^&*?-_';
+  const all = upper + lower + digit + symbol;
+  const pick = (set) => set[crypto.randomInt(set.length)];
+
+  const chars = [pick(upper), pick(lower), pick(digit), pick(symbol)];
+  while (chars.length < Math.max(16, MIN_LENGTH)) chars.push(pick(all));
+
+  // Fisher-Yates, so the guaranteed characters are not always in front.
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
 module.exports = {
   MIN_LENGTH,
   BCRYPT_ROUNDS,
@@ -191,4 +217,5 @@ module.exports = {
   validateUsername,
   validatePassword,
   passwordErrorMessage,
+  generatePassword,
 };

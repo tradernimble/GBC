@@ -108,7 +108,11 @@ export default function RepeatableTable({
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key} style={col.width ? { width: col.width } : undefined}>{col.label}</th>
+              <th
+                key={col.key}
+                className={`col--${col.type || 'text'}`}
+                style={col.width ? { width: col.width, minWidth: col.width } : undefined}
+              >{col.label}</th>
             ))}
             {!disabled && <th className="data-table__actions" />}
           </tr>
@@ -124,7 +128,9 @@ export default function RepeatableTable({
           {rows.map((row, index) => (
             <tr key={row.id || index}>
               {columns.map((col) => (
-                <td key={col.key}>{renderCell(col, row, index)}</td>
+                <td key={col.key} className={`col--${col.type || 'text'}`}>
+                  {renderCell(col, row, index)}
+                </td>
               ))}
               {!disabled && (
                 <td className="data-table__actions">
@@ -148,7 +154,9 @@ export default function RepeatableTable({
           {totals && (
             <tr className="data-table__totals">
               {columns.map((col) => (
-                <td key={col.key}>{totals[col.key] ?? ''}</td>
+                <td key={col.key} className={`col--${col.type || 'text'}`}>
+                  {totals[col.key] ?? ''}
+                </td>
               ))}
               {!disabled && <td />}
             </tr>

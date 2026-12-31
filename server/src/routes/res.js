@@ -89,14 +89,22 @@ router.post('/:larId/populate', authenticate, async (req, res) => {
       ? `${lar.relationshipManager.firstName} ${lar.relationshipManager.lastName}`
       : '';
 
-    const loanExposure = lar.borrowers.map((b, i) => {
-      const loan = lar.loans.find(l => l.loanNumber && l.loanNumber === b.loanNumber)
+    // One row per borrower or per loan, whichever there are more of. A request
+    // can have loans before any borrower is named, and each loan is still an
+    // exposure, so the table must not come out empty just because the
+    // borrower list is.
+    const rowCount = Math.max(lar.borrowers.length, lar.loans.length);
+
+    const loanExposure = Array.from({ length: rowCount }, (_, i) => {
+      const borrowerIndex = lar.borrowers[i] ? i : 0;
+      const b = lar.borrowers[borrowerIndex];
+      const loan = (b && lar.loans.find(l => l.loanNumber && l.loanNumber === b.loanNumber))
         || lar.loans[i] || lar.loans[0];
       return {
-        borrower_number: String(i + 1),
+        borrower_number: b ? String(borrowerIndex + 1) : '',
         relationship: lar.relationshipStatus || '',
         tce_code: lar.tceRelationshipCode || '',
-        borrower_name: b.borrowerName,
+        borrower_name: b?.borrowerName || '',
         loan_number: loan?.loanNumber || '',
         officer,
         origin_date: null,
