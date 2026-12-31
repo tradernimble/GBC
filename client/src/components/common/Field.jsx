@@ -89,7 +89,7 @@ export function SelectField({
   return (
     <Field label={label} required={required} error={error} hint={hint}>
       <select value={value ?? ''} onChange={(e) => onChange?.(e.target.value)} {...rest}>
-        <option value="">{placeholder}</option>
+        <option value="" disabled>{placeholder}</option>
         {resolved.map((opt) => {
           const val = typeof opt === 'object' ? opt.value : opt;
           const text = typeof opt === 'object' ? (opt.label ?? opt.value) : opt;

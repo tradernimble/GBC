@@ -83,7 +83,7 @@ export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, ca
 
   const select = (key, choices) => (
     <select value={loan[key] || ''} onChange={(e) => set(key, e.target.value)} disabled={disabled}>
-      <option value="">Select...</option>
+      <option value="" disabled>Select...</option>
       {withCurrent(Array.isArray(choices) ? choices : options(choices), loan[key])
         .map((o) => <option key={o} value={o}>{o}</option>)}
     </select>
@@ -106,7 +106,7 @@ export default function LoanSummary({ loan, index, onChange, onAdd, onRemove, ca
 
   const collateralTypeSelect = (key) => (
     <select value={collateral[0]?.[key] || ''} onChange={(e) => setCollateralType(key, e.target.value)} disabled={disabled}>
-      <option value="">Select...</option>
+      <option value="" disabled>Select...</option>
       {withCurrent(options('CollateralType'), collateral[0]?.[key]).map((o) => <option key={o} value={o}>{o}</option>)}
     </select>
   );

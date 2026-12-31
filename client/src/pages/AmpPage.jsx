@@ -117,7 +117,7 @@ export default function AmpPage() {
 
   const dropdown = (key, listName) => (
     <select value={amp[key] || ''} onChange={(e) => setField(key, e.target.value)}>
-      <option value="">Find items</option>
+      <option value="" disabled>Find items</option>
       {withCurrent(options(listName), amp[key]).map(o => <option key={o} value={o}>{o}</option>)}
     </select>
   );

@@ -53,7 +53,7 @@ export default function RepeatableTable({
         const opts = withCurrent(col.listName ? listOptions(col.listName) : (col.options || []), value);
         return (
           <select {...common}>
-            <option value="">{col.placeholder || 'Select...'}</option>
+            <option value="" disabled>{col.placeholder || 'Select...'}</option>
             {opts.map((o) => {
               const v = typeof o === 'object' ? o.value : o;
               const t = typeof o === 'object' ? (o.label ?? o.value) : o;
@@ -65,7 +65,7 @@ export default function RepeatableTable({
       case 'yesno':
         return (
           <select {...common}>
-            <option value="">Select...</option>
+            <option value="" disabled>Select...</option>
             <option value="Yes">Yes</option>
             <option value="No">No</option>
           </select>
